@@ -163,6 +163,11 @@ def usuarios_update_view(request, pk):
     usuario_obj = get_object_or_404(Usuario, pk=pk)
     form = UsuarioEditarForm(request.POST or None, instance=usuario_obj)
     if request.method == "POST" and form.is_valid():
+        #el dueño no puede quitarse el acceso a si mismo
+        if usuario_obj.pk == request.user.pk:
+            if not form.cleaned_data["activo"] or form.cleaned_data["rol"] != Usuario.Rol.DUENO:
+                messages.error(request, "No puedes desactivar tu cuenta ni quitarte el rol de Dueño.")
+                return redirect("usuarios_personal")
         usuario_editado = form.save()
         messages.success(
             request,
