@@ -77,13 +77,22 @@
                             <span class="estado estado-{{ pedido.estado|lower }}">{{ pedido.get_estado_display }}</span>
                         </td>
                         <td>
-                            {% if pedido.pago.medio_pago == 'TRAN' and pedido.pago.estado == 'VERI' %}
+                            {% if pedido.estado != 'CANC' and pedido.pago.estado == 'VERI' or pedido.estado != 'CANC' and pedido.pago.estado == 'PEND' %}
+                            <span class="text-nowrap">{{ pedido.pago.get_medio_pago_display }}</span>
                             <form method="POST" action="{% url 'confirmar_pago_trans' pedido.pago.id %}" class="m-0">
                                 {% csrf_token %}
-                                <button type="submit" class="btn btn-outline-secondary btn-sm text-nowrap">
-                                    <i class="bi bi-check2-circle me-1"></i>Confirmar transferencia
+                                <button type="submit" class="btn btn-outline-success btn-sm text-nowrap">
+                                    <i class="bi bi-check2-circle me-1"></i>Confirmar pago
                                 </button>
                             </form>
+                            {% if pedido.pago.medio_pago == 'TRAN' %}
+                            <form method="POST" action="{% url 'rechazar_pago' pedido.pago.id %}" class="m-0">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-outline-danger btn-sm text-nowrap">
+                                    <i class="bi bi-x-circle me-1"></i>No llegó
+                                </button>
+                            </form>
+                            {% endif %}
                             {% elif pedido.pago %}
                             <span class="text-nowrap">{{ pedido.pago.get_medio_pago_display }}</span>
                             <small class="d-block text-secondary">{{ pedido.pago.get_estado_display }}</small>

@@ -4,8 +4,8 @@ from django.utils import timezone
 from django.db.models import Q, Sum
 from django.views.decorators.http import require_POST
 from .models import AsignacionDespacho, Cliente, DetallePedido, Pedido, Pago
-from usuarios.decorators import rol_requerido
-from usuarios.models import AvisoWhatsApp, Usuario, Repartidor
+from usuarios.decorators import rol_requerido, guardar_bitacora
+from usuarios.models import AvisoWhatsApp, BitacoraEvento, Usuario, Repartidor
 from usuarios.notificaciones import registrar_aviso_whatsapp
 from catalogo.models import Producto, OpcionPersonalizacion
 from django.db import transaction
@@ -91,7 +91,7 @@ def historial_pedidos(request):
         pedidos = pedidos.filter(Q(folio__icontains=busqueda) | Q(cliente__nombre__icontains=busqueda))
 
     #resumen de ventas: no se cuentan los pedidos cancelados
-    pedidos_validos = pedidos.exclude(estado='CANC')
+    pedidos_validos = pedidos.exclude(estado='CANC').filter(pago__estado='PAGA')
     total_ventas = pedidos_validos.aggregate(total=Sum('total'))['total'] or 0
 
     #productos mas vendidos (los 5 con mas unidades)
@@ -164,30 +164,55 @@ def seleccionar_pago(request, pedido_id):
         'medios_pago':Pago.MEDIOS_PAGO,
     })
 
-#confirmar pago por transferencia
+#marca un pago como pagado y lo guarda en la bitacora
+def confirmar_pago(request, pago):
+    pago.estado = 'PAGA'
+    pago.fecha_registro = timezone.now()
+    pago.verificado_por = request.user
+    pago.save()
+    guardar_bitacora(request, BitacoraEvento.TipoEvento.CONFIRMACION_PAGO,
+                     f'Pago confirmado del pedido {pago.pedido.folio}', pago.pedido)
+
+
+#confirmar pago (transferencia, efectivo o tarjeta)
 @rol_requerido(Usuario.Rol.DUENO, Usuario.Rol.CAJERO)
 @require_POST
 @transaction.atomic
 def confirmar_pago_trans(request, pago_id):
     pago = get_object_or_404(Pago.objects.select_for_update(), pk=pago_id)
 
+    if pago.pedido.estado == 'CANC':
+        messages.error(request, 'El pedido esta cancelado')
+    elif pago.medio_pago == 'TRAN' and pago.estado == 'VERI':
+        confirmar_pago(request, pago)
+        registrar_aviso_whatsapp(pago.pedido, AvisoWhatsApp.Evento.CONFIRMACION)
+        messages.success(request, 'La transferencia fue confirmada correctamente')
+    elif pago.medio_pago != 'TRAN' and pago.estado == 'PEND':
+        confirmar_pago(request, pago)
+        messages.success(request, 'El cobro fue confirmado correctamente')
+    else:
+        messages.error(request, 'Este pago no se puede confirmar')
+
+    return redirect('historial_pedidos')
+
+
+#rechazar una transferencia que no llego
+@rol_requerido(Usuario.Rol.DUENO, Usuario.Rol.CAJERO)
+@require_POST
+@transaction.atomic
+def rechazar_pago(request, pago_id):
+    pago = get_object_or_404(Pago.objects.select_for_update(), pk=pago_id)
+
     if pago.medio_pago == 'TRAN' and pago.estado == 'VERI':
-        pago.estado = 'PAGA'
+        pago.estado = 'RECH'
         pago.fecha_registro = timezone.now()
         pago.verificado_por = request.user
-
         pago.save()
-        registrar_aviso_whatsapp(pago.pedido, AvisoWhatsApp.Evento.CONFIRMACION)
-
-        messages.success(
-            request,
-            'La transferencia fue confirmada correctamente'
-        )
+        guardar_bitacora(request, BitacoraEvento.TipoEvento.RECHAZO_PAGO,
+                         f'Transferencia rechazada del pedido {pago.pedido.folio}', pago.pedido)
+        messages.success(request, 'La transferencia fue marcada como rechazada')
     else:
-        messages.error(
-            request,
-            'Este pago no está pendiente de verificación'
-        )
+        messages.error(request, 'Solo se puede rechazar una transferencia en verificacion')
 
     return redirect('historial_pedidos')
 

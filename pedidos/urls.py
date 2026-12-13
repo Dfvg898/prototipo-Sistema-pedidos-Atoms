@@ -7,6 +7,7 @@ urlpatterns = [
     path('historial/', views.historial_pedidos, name='historial_pedidos'),
     path('pago/<int:pedido_id>/', views.seleccionar_pago, name='seleccionar_pago'),
     path('pago/confirmar/<int:pago_id>/', views.confirmar_pago_trans, name='confirmar_pago_trans'),
+    path('pago/rechazar/<int:pago_id>/', views.rechazar_pago, name='rechazar_pago'),
     path('delivery/', views.lista_delivery, name='lista_delivery'),
     path('delivery/asignar/<int:pedido_id>/', views.asignar_repartidor, name='asignar_repartidor'),
     path('notificaciones/', views.notificaciones_pedidos, name='notificaciones_pedidos'),
