@@ -4,8 +4,8 @@ from django.utils import timezone
 from django.db.models import Q, Sum
 from django.views.decorators.http import require_POST
 from .models import AsignacionDespacho, Cliente, DetallePedido, Pedido, Pago
-from usuarios.decorators import rol_requerido
-from usuarios.models import AvisoWhatsApp, Usuario, Repartidor
+from usuarios.decorators import rol_requerido, obtener_ip_cliente
+from usuarios.models import AvisoWhatsApp, Usuario, Repartidor, BitacoraEvento
 from usuarios.notificaciones import registrar_aviso_whatsapp
 from catalogo.models import Producto, OpcionPersonalizacion
 from django.db import transaction
@@ -45,31 +45,82 @@ def ver_pedidos(request):
 @require_POST
 @transaction.atomic
 def cambiar_estado(request, pedido_id):
-    pedido = get_object_or_404(Pedido.objects.select_for_update(), pk=pedido_id)
+    pedido = get_object_or_404(Pedido.objects.select_for_update().select_related('pago'), pk=pedido_id)
     estado_anterior = pedido.estado
     #se busca pedido
     nuevo_estado = request.POST.get('estado')
     #se comprueba que exista
-    estados_validos = [estado[0] for estado in Pedido.ESTADOS]
-    if nuevo_estado in estados_validos:
-        pedido.estado = nuevo_estado
+    if nuevo_estado == 'CANC':
+        if pedido.estado in ("ENTR", "ECAM"):
+            messages.error(request, "Un pedido en camino o entregado no puede cancelarse.")
+            return redirect('ver_pedidos')
+        motivo = request.POST.get('motivo_cancelacion', '').strip()
 
-        #en caso que se cancele se guarda con un motivo
-        if nuevo_estado == 'CANC':
-            motivo = request.POST.get('motivo_cancelacion', '').strip()
-            detalle = request.POST.get('detalle', '').strip()
-            if detalle:
-                motivo = f'{motivo} - {detalle}' if motivo else detalle
+        if not motivo:
+            messages.error(request, "El motivo de cancelación es obligatorio.")
+            return redirect('ver_pedidos')
 
-            if motivo:
-                pedido.observaciones += '\nMotivo: ' + motivo
-        pedido.save()
-        if nuevo_estado == "LIST" and estado_anterior != "LIST":
-            registrar_aviso_whatsapp(pedido, AvisoWhatsApp.Evento.LISTO, estado_anterior=estado_anterior)
-        messages.success(request, 'El estado del pedido fue actualizado correctamente')
+        pedido.estado = 'CANC'
+        pedido.motivo_cancelacion = motivo
+        pedido.fecha_cancelacion = timezone.now()
+        pedido.cancelado_por = request.user
 
+        if (hasattr(pedido, 'pago') and pedido.pago.estado == 'PAGA'):
+            pedido.pago.estado = 'DEVU'
+            pedido.pago.fecha_devolucion = timezone.now()
+            pedido.pago.devuelto_por = request.user
+            pedido.pago.save(update_fields=['estado', 'fecha_devolucion', 'devuelto_por'])
+        elif (hasattr(pedido, 'pago') and pedido.pago.estado == 'VERI'):
+            pedido.pago.estado = 'RECH'
+            pedido.pago.save(update_fields=['estado'])
+        if pedido.stock_descontado:
+            for detalle in pedido.detalle.select_related('producto'):
+                detalle.producto.stock += detalle.cantidad
+                detalle.producto.save(update_fields=['stock'])
+            pedido.stock_descontado = False
+
+        pedido.save(update_fields=['estado', 'motivo_cancelacion', 'cancelado_por', 'stock_descontado'])
+        BitacoraEvento.objects.create(usuario=request.user, id_pedido=pedido.pk, tipo=BitacoraEvento.TipoEvento.CAMBIO_ESTADO_PEDIDO, descripcion=(f'pedido {pedido.folio}: cancelado desde' f'{estado_anterior}. Motivo: {motivo}'), ip_origen=obtener_ip_cliente(request))
+        messages.success(request, 'El pedido fue cancelado correctamente') 
+        return redirect('ver_pedidos')
+
+    transiciones = {
+        'RECI': {'PREP'},
+        'PREP': {'LIST'},
+        'LIST': {'ECAM', 'ENTR'},
+        'ECAM': {'ENTR'},
+    }
+    destinos_permitidos = transiciones.get(estado_anterior, set())
+    if nuevo_estado not in destinos_permitidos:
+        messages.error(request, "La transición de estado no está permitida.")
+        return redirect('ver_pedidos')
+    if nuevo_estado == 'ECAM':
+        if pedido.modalidad_entrega != 'DESP':
+            messages.error(request, "Solo los pedidos de despacho pueden pasar a En camino.")
+            return redirect('ver_pedidos')
+    if nuevo_estado == 'ENTR':
+        if pedido.modalidad_entrega == 'DESP' and estado_anterior != 'ECAM':
+            messages.error(request, "El despacho debe pasar por En camino")
+            return redirect('ver_pedidos')
+        
+        if pedido.modalidad_entrega == 'LOCA' and estado_anterior != 'LIST':
+            messages.error(request, "El pedido de retiro debe estar listo")
+            return redirect('ver_pedidos')
+
+    if hasattr(pedido, 'pago'):
+        if pedido.pago.estado != 'PAGA':
+            messages.error(request, "El pedido debe estar pagado antes de continuar")
+            return redirect('ver_pedidos')
     else:
-        messages.error(request, 'El estado seleccionado no es vàlido')
+        messages.error(request, "El pedido no tiene un medio de pago registrado.")
+        return redirect('ver_pedidos')
+    pedido.estado = nuevo_estado
+    pedido.save(update_fields=['estado'])
+
+    if nuevo_estado == 'LIST' and estado_anterior != 'LIST':
+        registrar_aviso_whatsapp(pedido, AvisoWhatsApp.Evento.LISTO, estado_anterior=estado_anterior)
+    BitacoraEvento.objects.create(usuario=request.user, id_pedido=pedido.pk, tipo=BitacoraEvento.TipoEvento.CAMBIO_ESTADO_PEDIDO, descripcion=(f'Pedido {pedido.folio}: cambio de estado' f'{estado_anterior} -> {nuevo_estado}'), ip_origen=obtener_ip_cliente(request))
+    messages.success(request, "El estado del pedido fue actualizado correctamente")
     return redirect('ver_pedidos')
 
 #historial de pedido
