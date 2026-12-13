@@ -8,6 +8,7 @@ from django.db.models import Count
 from django.views.decorators.http import require_POST
 from usuarios.decorators import rol_requerido
 from usuarios.models import Usuario
+from pedidos.views import local_abierto, MENSAJE_CERRADO
 
 # Create your views here.
 def homeView(request):
@@ -18,6 +19,8 @@ def homeView(request):
     context = {
         'categorias': categorias,
         'productos': productos,
+        'local_abierto': local_abierto(),
+        'mensaje_cerrado': MENSAJE_CERRADO,
     }
     return render(request, "catalogo/lista.html", context)
 
@@ -43,6 +46,8 @@ def listaView(request):
         'categorias': categorias,
         'productos': productos,
         'categoria_actual': categoria_actual,
+        'local_abierto': local_abierto(),
+        'mensaje_cerrado': MENSAJE_CERRADO,
     }
     # Renderizamos tu plantilla principal del menú
     return render(request, "catalogo/lista.html", context)

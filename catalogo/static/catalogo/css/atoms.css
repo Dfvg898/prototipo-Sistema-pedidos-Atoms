@@ -235,6 +235,54 @@ h1, h2, h3, h4, h5, .h1, .h2, .h3, .h4, .h5 {
     color: var(--naranja-oscuro);
 }
 
+/* Producto sin stock: foto en gris y etiqueta "Agotado" */
+.producto-agotado .card-img-top { filter: grayscale(1); opacity: 0.6; }
+.producto-agotado .producto-precio { color: var(--texto-suave); }
+
+.etiqueta-agotado {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    z-index: 1;
+    background: var(--peligro);
+    color: #fff;
+    border-radius: 999rem;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.8rem;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+
+/* Franja de local cerrado */
+.aviso-cerrado {
+    background: var(--amarillo);
+    color: var(--texto);
+    font-weight: 800;
+    text-align: center;
+    padding: 0.7rem 0;
+}
+
+/* Motivo de cancelacion en el historial */
+.motivo-cancelacion {
+    display: block;
+    max-width: 12rem;
+    margin-top: 0.35rem;
+    color: var(--peligro);
+    font-size: 0.8rem;
+}
+
+/* Stock en el panel de productos */
+.stock { font-weight: 800; }
+.stock-bajo { color: var(--naranja-oscuro); }
+.stock-agotado {
+    background: var(--peligro-fondo);
+    color: var(--peligro);
+    border-radius: 999rem;
+    padding: 0.2rem 0.6rem;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+}
+
 /* ---------- 8. Alertas (mensajes de Django) ---------- */
 .alert { border-radius: 0.625rem; border-width: 0 0 0 0.3125rem; }
 .alert-success { background: var(--verde-claro); border-color: var(--verde); color: var(--verde-oscuro); }

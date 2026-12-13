@@ -2,6 +2,13 @@
 
 {% load static %}
 {% block content %}
+{% if not local_abierto %}
+<div class="aviso-cerrado">
+    <div class="container">
+        <i class="bi bi-moon-stars-fill"></i> {{ mensaje_cerrado }}
+    </div>
+</div>
+{% endif %}
 <header class="hero-catalogo py-5">
     <div class="container text-center text-lg-start">
         <div class="row align-items-center g-4">
@@ -42,7 +49,11 @@
     <div class="row g-4">
     {% for p in productos %}
     <div class="col-12 col-sm-6 col-lg-3">
-        <article class="card h-100 position-relative">
+        <article class="card h-100 position-relative {% if p.stock <= 0 %}producto-agotado{% endif %}">
+
+            {% if p.stock <= 0 %}
+            <span class="etiqueta-agotado">Agotado</span>
+            {% endif %}
 
             {% if p.destacado %}
             <span class="position-absolute top-0 start-0 m-2 badge rounded-pill bg-warning text-dark text-uppercase">
@@ -61,7 +72,11 @@
                 <p class="card-text text-secondary flex-grow-1">{{ p.descripcion }}</p>
                 <div class="d-flex justify-content-between align-items-center mt-3">
                     <span class="producto-precio">${{ p.precio_base }}</span>
-                    {% if p.opciones_activas %}
+                    {% if p.stock <= 0 %}
+                    <button type="button" class="btn btn-outline-secondary" disabled>Agotado</button>
+                    {% elif not local_abierto %}
+                    <button type="button" class="btn btn-outline-secondary" disabled>Cerrado</button>
+                    {% elif p.opciones_activas %}
                     <button type="button" class="btn btn-primary"
                             data-bs-toggle="modal" data-bs-target="#modalProducto{{ p.pk }}">Personalizar</button>
                     {% else %}
