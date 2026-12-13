@@ -18,9 +18,15 @@ HORA_APERTURA = 19
 HORA_CIERRE = 2
 MENSAJE_CERRADO = 'El local esta cerrado. Atendemos de martes a domingo, de 19:00 a 02:00.'
 
+#True: se respeta el horario. False: el local siempre esta abierto (sirve para presentar o probar)
+HORARIO_ACTIVO = True
+
 
 #revisa si el local esta abierto
 def local_abierto():
+    if not HORARIO_ACTIVO:
+        return True
+
     ahora = timezone.localtime()
     hora_actual = ahora.hour
     dia = ahora.weekday()  #0 = lunes, 1 = martes ... 6 = domingo
