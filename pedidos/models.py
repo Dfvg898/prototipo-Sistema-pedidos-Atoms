@@ -99,6 +99,7 @@ class Pago(models.Model):
         ('VERI','Pendiente en verificacion'),
         ('PAGA','Pagado'),
         ('RECH','Rechazado'),
+        ('DEVU','Devuelto'),
     ]
 
     pedido = models.OneToOneField(Pedido, on_delete=models.CASCADE, related_name='pago')
@@ -108,6 +109,8 @@ class Pago(models.Model):
     referencia_transferencia = models.CharField(max_length=100, blank=True)
     fecha_registro = models.DateTimeField(null=True, blank=True)
     verificado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='pagos_verificados')
+    fecha_devolucion = models.DateTimeField(null=True, blank=True)
+    devuelto_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="pagos_devueltos")
 
     def __str__(self):
         return f"Pago del pedido {self.pedido.folio}"
