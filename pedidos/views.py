@@ -251,14 +251,40 @@ def seleccionar_pago(request, pedido_id):
                 })
             if medio_pago == 'EFEC':
                 registrar_aviso_whatsapp(pedido, AvisoWhatsApp.Evento.CONFIRMACION)
-            messages.success(request, 'El medio de pago fue registrado correctamente')
+            #ya no se muestra un mensaje: la pagina muestra la confirmacion completa
             return redirect('seleccionar_pago',pedido_id=pedido.id)
         else:
             messages.error(request, 'Selecciona un medio de pago válido')
+
+    #pasos para el seguimiento del pedido
+    if pedido.modalidad_entrega == 'DESP':
+        pasos = [('RECI', 'Recibido'), ('PREP', 'En preparación'), ('LIST', 'Listo'),
+                 ('ECAM', 'En camino'), ('ENTR', 'Entregado')]
+    else:
+        pasos = [('RECI', 'Recibido'), ('PREP', 'En preparación'), ('LIST', 'Listo para retirar'),
+                 ('ENTR', 'Entregado')]
+
+    #se marca cada paso como hecho, actual o pendiente
+    seguimiento = []
+    ya_paso = True
+    for codigo, nombre in pasos:
+        if codigo == pedido.estado:
+            seguimiento.append({'nombre': nombre, 'clase': 'actual'})
+            ya_paso = False
+        elif ya_paso:
+            seguimiento.append({'nombre': nombre, 'clase': 'hecho'})
+        else:
+            seguimiento.append({'nombre': nombre, 'clase': ''})
+
+    #el pedido esta confirmado cuando tiene un pago que no fue rechazado
+    confirmado = pago is not None and pago.estado != 'RECH'
+
     return render(request, 'pedidos/pagos.html',{
         'pedido':pedido,
         'pago':pago,
         'medios_pago':Pago.MEDIOS_PAGO,
+        'seguimiento':seguimiento,
+        'confirmado':confirmado,
     })
 
 #marca un pago como pagado y lo guarda en la bitacora

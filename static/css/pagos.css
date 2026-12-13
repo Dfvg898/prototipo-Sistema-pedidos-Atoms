@@ -41,6 +41,110 @@
 .estado-pago.pagado { background: var(--verde-claro); color: var(--verde-oscuro); }
 .estado-pago.rechazado { background: var(--peligro-fondo); color: var(--peligro); }
 
+/* ---------- Pedido confirmado ---------- */
+.confirmacion-exito {
+    text-align: center;
+    background: #fff;
+    border-radius: var(--radio);
+    border-top: 0.375rem solid var(--verde);
+    box-shadow: var(--sombra);
+    padding: 2rem 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+.icono-confirmacion {
+    display: block;
+    font-size: 4rem;
+    line-height: 1;
+    color: var(--verde);
+    margin-bottom: 0.5rem;
+}
+.icono-confirmacion.cancelado { color: var(--peligro); }
+
+.folio-grande {
+    display: inline-flex;
+    flex-direction: column;
+    background: var(--crema);
+    border: 0.125rem dashed var(--naranja);
+    border-radius: 0.75rem;
+    padding: 0.6rem 1.5rem;
+}
+.folio-grande span { font-size: 0.85rem; color: var(--texto-suave); font-weight: 700; }
+.folio-grande strong {
+    font-family: var(--fuente-titulo);
+    font-size: 1.6rem;
+    color: var(--naranja-oscuro);
+    overflow-wrap: anywhere;
+}
+
+/* Que sigue */
+.siguiente-paso {
+    display: flex;
+    gap: 0.9rem;
+    align-items: flex-start;
+    background: var(--verde-claro);
+    border-radius: 0.75rem;
+    padding: 1rem;
+}
+.siguiente-paso i { font-size: 1.8rem; color: var(--verde); line-height: 1; }
+
+.dato-entrega { margin: 1rem 0 0; color: var(--texto-suave); }
+.dato-entrega i { color: var(--verde); }
+
+/* Seguimiento del pedido (linea de pasos) */
+.seguimiento {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+.seguimiento li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.45rem 0;
+    color: var(--texto-suave);
+    font-weight: 700;
+}
+/* linea que une los puntos */
+.seguimiento li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: 0.8rem;
+    top: 2.1rem;
+    width: 0.125rem;
+    height: calc(100% - 1.5rem);
+    background: var(--borde);
+}
+.seguimiento .punto {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    border: 0.15rem solid var(--borde);
+    background: #fff;
+    color: #fff;
+}
+.seguimiento li.hecho { color: var(--verde-oscuro); }
+.seguimiento li.hecho .punto { background: var(--verde); border-color: var(--verde); }
+.seguimiento li.hecho::after { background: var(--verde) !important; }
+.seguimiento li.actual { color: var(--texto); font-weight: 800; }
+.seguimiento li.actual .punto {
+    border-color: var(--naranja);
+    background: var(--amarillo);
+    box-shadow: 0 0 0 0.3rem rgba(255, 194, 14, 0.3);
+}
+
+/* Cambiar medio de pago (se abre al hacer clic) */
+.cambiar-pago summary {
+    cursor: pointer;
+    font-weight: 800;
+    color: var(--verde-oscuro);
+}
+
 /* Al imprimir solo se ve el comprobante */
 @media print {
     body * { visibility: hidden; }

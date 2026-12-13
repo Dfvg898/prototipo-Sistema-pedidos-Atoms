@@ -1,0 +1,51 @@
+{# Formulario para elegir el medio de pago. Se usa en pagos.html #}
+<form method="POST" action="{% url 'seleccionar_pago' pedido.id %}">
+    {% csrf_token %}
+
+    <div class="opcion-tarjeta">
+        <input class="form-check-input" type="radio" name="medio_pago" id="efectivo" value="EFEC" required
+               {% if not pago or pago.medio_pago == 'EFEC' %}checked{% endif %}>
+        <i class="bi bi-cash-coin" aria-hidden="true"></i>
+        <label for="efectivo">
+            <strong>Efectivo</strong>
+            <small>Pago al retirar o recibir el pedido.</small>
+        </label>
+    </div>
+    <div class="opcion-tarjeta">
+        <input class="form-check-input" type="radio" name="medio_pago" id="transferencia" value="TRAN"
+               {% if pago.medio_pago == 'TRAN' %}checked{% endif %}>
+        <i class="bi bi-bank" aria-hidden="true"></i>
+        <label for="transferencia">
+            <strong>Transferencia bancaria</strong>
+            <small>El pago debe ser verificado por el personal.</small>
+        </label>
+    </div>
+    <div class="opcion-tarjeta">
+        <input class="form-check-input" type="radio" name="medio_pago" id="tarjeta" value="TARJ"
+               {% if pago.medio_pago == 'TARJ' %}checked{% endif %}>
+        <i class="bi bi-credit-card" aria-hidden="true"></i>
+        <label for="tarjeta">
+            <strong>Tarjeta</strong>
+            <small>Opción de pago ilustrativa.</small>
+        </label>
+    </div>
+
+    <!-- Solo se muestra con "Transferencia bancaria" -->
+    <div id="bloque-transferencia" class="bloque-transferencia {% if pago.medio_pago != 'TRAN' %}d-none{% endif %}">
+        <p class="fw-bold mb-1">Datos para transferencia</p>
+        <p class="mb-3">Banco: Banco de ejemplo · Cuenta: 123456789 · Titular: ATOMS</p>
+        <label for="referenciaTransferencia" class="form-label">Número de operación</label>
+        <input type="text" class="form-control" id="referenciaTransferencia" name="referencia_transferencia"
+               maxlength="100" placeholder="Ingresa el número de operación"
+               value="{{ pago.referencia_transferencia|default:'' }}">
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between gap-2 mt-4">
+        <a href="{% url 'lista' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i> Volver al catálogo
+        </a>
+        <button type="submit" class="btn btn-primary btn-continuar">
+            {% if confirmado %}Guardar cambio{% else %}Confirmar pedido{% endif %} <i class="bi bi-check2 ms-1"></i>
+        </button>
+    </div>
+</form>
