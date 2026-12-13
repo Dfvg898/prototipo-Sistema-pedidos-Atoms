@@ -13,7 +13,8 @@ COSTO_DESPACHO_NOCHE = 3500
 
 def costo_despacho_actual():
     hora_actual = timezone.localtime().hour
-    if hora_actual >= HORA_TARIFA_NOCHE:
+    #de 22:00 hasta el cierre (02:00) se cobra la tarifa de noche
+    if hora_actual >= HORA_TARIFA_NOCHE or hora_actual < 6:
         return COSTO_DESPACHO_NOCHE
     return COSTO_DESPACHO_DIA
 

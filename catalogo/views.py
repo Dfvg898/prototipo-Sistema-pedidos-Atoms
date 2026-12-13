@@ -12,8 +12,8 @@ from usuarios.models import Usuario
 # Create your views here.
 def homeView(request):
     # Traemos también las categorías y productos para que la página de inicio no se quede vacía
-    categorias = Categoria.objects.all()
-    productos = Producto.objects.filter(activo=True)
+    categorias = Categoria.objects.filter(activa=True)
+    productos = Producto.objects.filter(activo=True, categoria__activa=True)
     
     context = {
         'categorias': categorias,
@@ -23,7 +23,7 @@ def homeView(request):
 
 def listaView(request):
     # 1. Obtenemos todas las categorías para los botones del filtro
-    categorias = Categoria.objects.all()
+    categorias = Categoria.objects.filter(activa=True)
     
     # 2. Capturamos el parámetro 'categoria' de la URL (ej: ?categoria=1)
     categoria_id = request.GET.get('categoria')
@@ -32,12 +32,12 @@ def listaView(request):
     
     if categoria_id:
         # get_object_or_404 busca la categoría o da error 404 si no existe
-        categoria_actual = get_object_or_404(Categoria, pk=categoria_id)
+        categoria_actual = get_object_or_404(Categoria, pk=categoria_id, activa=True)
         # Filtramos los productos asociados a esa categoría
         productos = Producto.objects.filter(categoria=categoria_actual, activo=True)
     else:
         # Si no hay filtro, mostramos todos los productos
-        productos = Producto.objects.filter(activo=True)
+        productos = Producto.objects.filter(activo=True, categoria__activa=True)
         
     context = {
         'categorias': categorias,

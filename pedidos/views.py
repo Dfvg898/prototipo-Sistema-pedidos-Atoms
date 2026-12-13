@@ -13,6 +13,30 @@ from django.db import transaction
 from django.utils.http import url_has_allowed_host_and_scheme
 # Create your views here.
 
+#horario de atencion (hora de Chile): martes a domingo de 19:00 a 02:00, lunes cerrado
+HORA_APERTURA = 19
+HORA_CIERRE = 2
+MENSAJE_CERRADO = 'El local esta cerrado. Atendemos de martes a domingo, de 19:00 a 02:00.'
+
+
+#revisa si el local esta abierto
+def local_abierto():
+    ahora = timezone.localtime()
+    hora_actual = ahora.hour
+    dia = ahora.weekday()  #0 = lunes, 1 = martes ... 6 = domingo
+
+    #de 19:00 a 23:59 se atiende todos los dias menos el lunes
+    if hora_actual >= HORA_APERTURA:
+        return dia != 0
+
+    #de 00:00 a 01:59 sigue el turno de la noche anterior,
+    #asi que la madrugada del martes esta cerrada (es el turno del lunes)
+    if hora_actual < HORA_CIERRE:
+        return dia != 1
+
+    return False
+
+
 #Listar Pedidos
 @rol_requerido(Usuario.Rol.DUENO, Usuario.Rol.CAJERO)
 def ver_pedidos(request):
@@ -379,7 +403,13 @@ def notificaciones_pedidos(request):
 
 @require_POST
 def agregar_carrito(request, producto_id):
-    producto = get_object_or_404(Producto, pk=producto_id, activo=True)
+    #no se reciben pedidos con el local cerrado
+    if not local_abierto():
+        messages.error(request, MENSAJE_CERRADO)
+        return redirect('lista')
+
+    #el producto y su categoria deben estar activos
+    producto = get_object_or_404(Producto, pk=producto_id, activo=True, categoria__activa=True)
     try:
         cantidad = int(request.POST.get('cantidad', '1'))
         opcion_ids = sorted({int(valor) for valor in request.POST.getlist('opciones')})
@@ -390,6 +420,16 @@ def agregar_carrito(request, producto_id):
     opciones = list(producto.opciones_activas.filter(pk__in=opcion_ids).order_by('pk'))
     if not 1 <= cantidad <= 20 or len(nota) > 200 or len(opciones) != len(opcion_ids):
         messages.error(request, 'Revisa la cantidad, la nota y las opciones seleccionadas.')
+        return redirect('lista')
+
+    #se revisa el stock (contando lo que ya esta en el carrito)
+    carrito = request.session.get('carrito', [])
+    en_carrito = 0
+    for item in carrito:
+        if item['producto_id'] == producto.pk:
+            en_carrito += item['cantidad']
+    if en_carrito + cantidad > producto.stock:
+        messages.error(request, f'Solo quedan {producto.stock} unidades de {producto.nombre}')
         return redirect('lista')
 
     precio = producto.precio_base + sum(opcion.precio_extra for opcion in opciones)
@@ -422,51 +462,74 @@ def crear_pedido(request):
     carrito = request.session.get('carrito', [])
 
     if not datos or not carrito:
-        messages.error(
-            request,
-            'No hay datos de entrega o productos para crear el pedido.'
-        )
+        messages.error(request, 'No hay datos de entrega o productos para crear el pedido.')
         return redirect('lista')
 
-    subtotal = 0
-    productos_validos = []
-
-    for item in carrito:
-        producto = Producto.objects.filter(
-            pk=item.get('producto_id'),
-            activo=True
-        ).first()
-
-        if producto is None:
-            messages.error(
-                request,
-                'Uno de los productos del carrito ya no está disponible.'
-            )
-            return redirect('lista')
-
-        cantidad = int(item.get('cantidad', 1))
-        precio = int(item.get('precio_unitario', producto.precio_base))
-
-        if cantidad < 1 or precio < 0:
-            messages.error(request, 'Hay un producto con datos inválidos.')
-            return redirect('lista')
-
-        subtotal += precio * cantidad
-        productos_validos.append((item, producto, cantidad, precio))
-
-    #el costo del despacho se calcula con la hora en que se confirma el pedido
-    if datos.get('modalidad_entrega') == 'DESPACHO':
-        costo_despacho = costo_despacho_actual()
-    else:
-        costo_despacho = 0
-    total = subtotal + costo_despacho
-
-    if datos.get('modalidad_entrega') == 'DESPACHO':
-        modalidad = 'DESP'
-    else:
-        modalidad = 'LOCA'
+    #no se reciben pedidos con el local cerrado
+    if not local_abierto():
+        messages.error(request, MENSAJE_CERRADO)
+        return redirect('ver_carrito')
 
     with transaction.atomic():
+        subtotal = 0
+        productos_validos = []
+        unidades = {}  #cuantas unidades se piden de cada producto
+        cambio_precio = False
+
+        for item in carrito:
+            producto = Producto.objects.select_for_update().filter(
+                pk=item.get('producto_id'),
+                activo=True,
+                categoria__activa=True
+            ).first()
+
+            if producto is None:
+                messages.error(request, 'Uno de los productos del carrito ya no está disponible.')
+                return redirect('ver_carrito')
+
+            #se vuelve a calcular el precio con los valores de hoy
+            opciones = producto.opciones_activas.filter(pk__in=item.get('opciones', []))
+            if opciones.count() != len(item.get('opciones', [])):
+                messages.error(request, f'Una opcion de {producto.nombre} ya no esta disponible. Vuelve a agregarlo.')
+                return redirect('ver_carrito')
+
+            precio = producto.precio_base
+            for opcion in opciones:
+                precio += opcion.precio_extra
+
+            if precio != item['precio_unitario']:
+                item['precio_unitario'] = precio
+                item['subtotal'] = precio * item['cantidad']
+                cambio_precio = True
+
+            cantidad = int(item.get('cantidad', 1))
+            subtotal += precio * cantidad
+            productos_validos.append((item, producto, cantidad, precio))
+            unidades[producto.pk] = unidades.get(producto.pk, 0) + cantidad
+
+        #si un precio cambio, el cliente debe revisar su carrito
+        if cambio_precio:
+            _guardar_carrito(request, carrito)
+            messages.warning(request, 'Algunos precios cambiaron. Revisa tu carrito.')
+            return redirect('ver_carrito')
+
+        #se revisa que haya stock suficiente
+        for item, producto, cantidad, precio in productos_validos:
+            if unidades[producto.pk] > producto.stock:
+                messages.error(request, f'Solo quedan {producto.stock} unidades de {producto.nombre}')
+                return redirect('ver_carrito')
+
+        #el costo del despacho se calcula con la hora en que se confirma el pedido
+        if datos.get('modalidad_entrega') == 'DESPACHO':
+            modalidad = 'DESP'
+            direccion = datos.get('direccion', '') + ', ' + datos.get('comuna', '')
+            costo_despacho = costo_despacho_actual()
+        else:
+            modalidad = 'LOCA'
+            direccion = ''
+            costo_despacho = 0
+        total = subtotal + costo_despacho
+
         cliente = Cliente.objects.create(
             nombre=datos.get('nombre_cliente', ''),
             telefono=datos.get('telefono', ''),
@@ -477,7 +540,7 @@ def crear_pedido(request):
             cliente=cliente,
             origen='WEB',
             modalidad_entrega=modalidad,
-            direccion_entrega=datos.get('direccion', ''),
+            direccion_entrega=direccion,
             referencia=datos.get('referencia', ''),
             observaciones=datos.get('observaciones', ''),
             costo_despacho=costo_despacho,
@@ -488,11 +551,17 @@ def crear_pedido(request):
             DetallePedido.objects.create(
                 pedido=pedido,
                 producto=producto,
-                nombre_producto=item.get('nombre_producto', producto.nombre),
+                nombre_producto=producto.nombre,
                 precio_unitario=precio,
                 cantidad=cantidad,
                 personalizacion=item.get('personalizacion', '')
             )
+
+        #se descuenta el stock
+        for producto_id in unidades:
+            producto = Producto.objects.get(pk=producto_id)
+            producto.stock = producto.stock - unidades[producto_id]
+            producto.save()
 
     request.session['pedidos_checkout'] = [*request.session.get('pedidos_checkout', []), pedido.pk][-20:]
     request.session['carrito'] = []

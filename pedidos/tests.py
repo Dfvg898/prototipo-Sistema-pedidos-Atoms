@@ -1,3 +1,4 @@
+from unittest import mock
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from usuarios.forms import costo_despacho_actual
@@ -8,11 +9,16 @@ from usuarios.models import AvisoWhatsApp, Repartidor
 from .models import AsignacionDespacho, Cliente, Pago, Pedido
 
 
+#en los tests el local siempre esta abierto, para que no dependan de la hora
+LOCAL_ABIERTO = mock.patch('pedidos.views.local_abierto', new=lambda: True)
+
+
+@LOCAL_ABIERTO
 class CheckoutTests(TestCase):
     def setUp(self):
         categoria = Categoria.objects.create(nombre="Sándwiches")
         self.producto = Producto.objects.create(
-            nombre="Sándwich Rayo", descripcion="Producto de prueba", precio_base=3500, categoria=categoria,
+            nombre="Sándwich Rayo", descripcion="Producto de prueba", precio_base=3500, categoria=categoria, stock=50,
         )
         self.agregar = reverse("agregar_carrito", args=[self.producto.pk])
 
@@ -142,13 +148,15 @@ class DespachoRayoTests(TestCase):
         self.assertNotContains(self.client.get(reverse('lista_delivery')), propio.folio)
 
 
+@LOCAL_ABIERTO
 class CarritoBotonesTests(TestCase):
     def setUp(self):
         categoria = Categoria.objects.create(nombre="Bebidas")
         self.producto = Producto.objects.create(
-            nombre="Jugo", descripcion="Prueba", precio_base=1000, categoria=categoria,
+            nombre="Jugo", descripcion="Prueba", precio_base=1000, categoria=categoria, stock=50,
         )
-        self.client.post(reverse("agregar_carrito", args=[self.producto.pk]))
+        with LOCAL_ABIERTO:
+            self.client.post(reverse("agregar_carrito", args=[self.producto.pk]))
 
     def test_mas_menos_y_eliminar(self):
         self.client.post(reverse("incrementar_item", args=[0]))
