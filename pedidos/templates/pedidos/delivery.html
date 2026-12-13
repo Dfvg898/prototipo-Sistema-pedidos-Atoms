@@ -1,50 +1,131 @@
 {% extends "catalogo/base.html" %}
+{% load static formato %}
+
+{% block body_class %}fondo-pedidos{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/delivery.css' %}">
+{% endblock %}
 
 {% block content %}
-<main class="container py-4">
-    <h1>Gesti?n de entregas</h1>
-    {% for pedido in pedidos %}
-        <article class="card mb-3">
-            <div class="card-body">
-                <h2 class="h5">{{ pedido.folio }}</h2>
-                <p>{{ pedido.get_estado_display }} ? {{ pedido.cliente.nombre }}</p>
-                <p>{{ pedido.cliente.telefono }} ? {{ pedido.direccion_entrega }}</p>
-                {% if pedido.referencia %}<p>{{ pedido.referencia }}</p>{% endif %}
-                {% if pedido.repartidor %}<p>Asignado a {{ pedido.repartidor }}</p>{% endif %}
-                {% if not puede_asignar %}
-                    <form method="post" action="{% url 'cambiar_estado' pedido.pk %}" class="mb-2">
-                        {% csrf_token %}
-                        {% if pedido.estado == 'LIST' %}
-                            <input type="hidden" name="estado" value="ECAM">
-                            <button class="btn btn-primary" type="submit">Salir a entregar</button>
-                        {% elif pedido.estado == 'ECAM' %}
-                            <input type="hidden" name="estado" value="ENTR">
-                            {% if pedido.pago.estado == 'PEND' and pedido.pago.medio_pago != 'TRAN' %}
-                            <label class="d-block">
-                                <input type="checkbox" name="cobrado" value="1" required> Ya cobré el pago
-                            </label>
-                            {% endif %}
-                            <button class="btn btn-success" type="submit">Marcar entregado</button>
+<section class="container py-4 py-lg-5">
+
+    <!-- Titulo -->
+    <header class="cabecera-delivery">
+        <div>
+            <h1 class="titulo-delivery"><i class="bi bi-truck me-2"></i>Gestión de entregas</h1>
+            {% if puede_asignar %}
+            <p class="text-secondary mb-0">Asigna un repartidor a cada pedido con despacho a domicilio.</p>
+            {% else %}
+            <p class="text-secondary mb-0">Estos son los pedidos que tienes asignados para entregar.</p>
+            {% endif %}
+        </div>
+        <span class="total-entregas">{{ pedidos|length }} pedido{{ pedidos|length|pluralize }}</span>
+    </header>
+
+    <!-- Tarjetas de pedidos -->
+    <div class="row g-4">
+        {% for pedido in pedidos %}
+        <div class="col-md-6 col-xl-4">
+            <article class="tarjeta-entrega estado-{{ pedido.estado|lower }}">
+
+                <div class="entrega-cabecera">
+                    <span class="entrega-folio">{{ pedido.folio }}</span>
+                    <span class="etiqueta-estado">{{ pedido.get_estado_display }}</span>
+                </div>
+
+                <p class="entrega-cliente">{{ pedido.cliente.nombre }}</p>
+
+                <ul class="entrega-datos">
+                    <li>
+                        <i class="bi bi-telephone"></i>
+                        <a href="tel:{{ pedido.cliente.telefono }}">{{ pedido.cliente.telefono }}</a>
+                    </li>
+                    <li>
+                        <i class="bi bi-geo-alt"></i>
+                        <a href="https://www.google.com/maps/search/?api=1&query={{ pedido.direccion_entrega|urlencode }}" target="_blank" rel="noopener">
+                            {{ pedido.direccion_entrega }}
+                        </a>
+                    </li>
+                    {% if pedido.referencia %}
+                    <li><i class="bi bi-signpost"></i> {{ pedido.referencia }}</li>
+                    {% endif %}
+                    {% if pedido.observaciones %}
+                    <li><i class="bi bi-chat-left-text"></i> {{ pedido.observaciones }}</li>
+                    {% endif %}
+                </ul>
+
+                <div class="entrega-cobro">
+                    <span class="entrega-total">{{ pedido.total|pesos }}</span>
+                    {% if pedido.pago %}
+                        {% if pedido.pago.estado == 'PAGA' %}
+                        <span class="etiqueta-pago pago-ok"><i class="bi bi-check-circle"></i> Pagado</span>
+                        {% else %}
+                        <span class="etiqueta-pago pago-pendiente"><i class="bi bi-cash-coin"></i> Cobrar: {{ pedido.pago.get_medio_pago_display }}</span>
                         {% endif %}
-                    </form>
+                    {% else %}
+                        <span class="etiqueta-pago pago-pendiente"><i class="bi bi-exclamation-circle"></i> Sin pago</span>
+                    {% endif %}
+                </div>
+
+                {% if pedido.repartidor %}
+                <p class="entrega-repartidor"><i class="bi bi-person-badge"></i> {{ pedido.repartidor }}</p>
                 {% endif %}
+
+                <!-- Botones del repartidor -->
+                {% if not puede_asignar %}
+                <form method="post" action="{% url 'cambiar_estado' pedido.pk %}" class="entrega-acciones">
+                    {% csrf_token %}
+                    {% if pedido.estado == 'LIST' %}
+                        <input type="hidden" name="estado" value="ECAM">
+                        <button class="btn btn-primary w-100" type="submit">
+                            <i class="bi bi-bicycle me-1"></i> Salir a entregar
+                        </button>
+                    {% elif pedido.estado == 'ECAM' %}
+                        <input type="hidden" name="estado" value="ENTR">
+                        {% if pedido.pago.estado == 'PEND' and pedido.pago.medio_pago != 'TRAN' %}
+                        <label class="casilla-cobro">
+                            <input type="checkbox" name="cobrado" value="1" required class="form-check-input">
+                            Ya cobré el pago
+                        </label>
+                        {% endif %}
+                        <button class="btn btn-entregado w-100" type="submit">
+                            <i class="bi bi-check2-circle me-1"></i> Marcar entregado
+                        </button>
+                    {% else %}
+                        <p class="entrega-espera mb-0"><i class="bi bi-hourglass-split"></i> El pedido aún se está preparando</p>
+                    {% endif %}
+                </form>
+                {% endif %}
+
+                <!-- Asignar repartidor (dueño y cajero) -->
                 {% if puede_asignar %}
-                    <form method="post" action="{% url 'asignar_repartidor' pedido.pk %}">
-                        {% csrf_token %}
-                        <label for="repartidor-{{ pedido.pk }}">Repartidor</label>
+                <form method="post" action="{% url 'asignar_repartidor' pedido.pk %}" class="entrega-acciones">
+                    {% csrf_token %}
+                    <label for="repartidor-{{ pedido.pk }}" class="form-label">Repartidor</label>
+                    <div class="d-flex gap-2">
                         <select class="form-select" name="repartidor_id" id="repartidor-{{ pedido.pk }}" required>
                             <option value="">Seleccionar</option>
                             {% for repartidor in repartidores %}
                                 <option value="{{ repartidor.pk }}"{% if pedido.repartidor_id == repartidor.pk %} selected{% endif %}>{{ repartidor }}</option>
                             {% endfor %}
                         </select>
-                        <button class="btn btn-primary mt-2" type="submit">Guardar asignaci?n</button>
-                    </form>
+                        <button class="btn btn-primary" type="submit">Guardar</button>
+                    </div>
+                </form>
                 {% endif %}
+
+            </article>
+        </div>
+        {% empty %}
+        <div class="col-12">
+            <div class="sin-entregas">
+                <i class="bi bi-truck"></i>
+                <p class="mb-0">No hay despachos pendientes.</p>
             </div>
-        </article>
-    {% empty %}
-        <p>No hay despachos disponibles.</p>
-    {% endfor %}
-</main>
+        </div>
+        {% endfor %}
+    </div>
+
+</section>
 {% endblock %}

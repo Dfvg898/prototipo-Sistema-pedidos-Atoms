@@ -1,30 +1,201 @@
-body {
-    background-color: #f5f6f8;
-    color: #212529;
+/* ==========================================================
+   Gestión de entregas (delivery)
+   Usa los colores definidos en catalogo/css/atoms.css
+   ========================================================== */
+
+.fondo-pedidos { background: #E8F3EC; }
+
+/* ---------- Titulo ---------- */
+.cabecera-delivery {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1.75rem;
 }
-.navbar-brand {
-    letter-spacing: 2px;
+
+.titulo-delivery {
+    font-size: clamp(1.9rem, 3vw, 2.4rem);
+    margin: 0;
 }
-.panel {
+
+.total-entregas {
+    background: var(--verde-oscuro);
+    color: #fff;
+    font-weight: 800;
+    border-radius: 999rem;
+    padding: 0.4rem 1rem;
+}
+
+/* ---------- Tarjeta de cada pedido ---------- */
+.tarjeta-entrega {
+    --color-estado: var(--amarillo);
     height: 100%;
-    background-color: #fff;
-    border: 1px solid #e5e7eb;
-    border-radius: 14px;
-    padding: 1.25rem;
-    box-shadow: 0 4px 18px rgba(23, 32, 51, 0.04);
-}
-.panel h2 {
-    font-weight: 650;
-}
-.dato-entrega {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
-    background-color: #f8f9fa;
-    border-radius: 10px;
-    padding: 1rem;
+    background: #fff;
+    border-radius: var(--radio);
+    border-top: 0.375rem solid var(--color-estado);
+    padding: 1.25rem;
+    box-shadow: var(--sombra);
 }
-.dato-entrega span {
-    color: #6c757d;
-    font-size: 0.9rem;
+
+/* un color por estado, igual que el tablero de pedidos */
+.estado-reci { --color-estado: var(--amarillo); }
+.estado-prep { --color-estado: var(--naranja); }
+.estado-list { --color-estado: #4CAF6E; }
+.estado-ecam { --color-estado: #4B5563; }
+
+.entrega-cabecera {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.entrega-folio {
+    font-family: var(--fuente-titulo);
+    font-weight: 800;
+    font-size: 1.3rem;
+    line-height: 1.1;
+    color: var(--verde-oscuro);
+    overflow-wrap: anywhere;
+}
+
+.etiqueta-estado {
+    flex-shrink: 0;
+    background: var(--color-estado);
+    color: #fff;
+    border-radius: 999rem;
+    padding: 0.2rem 0.75rem;
+    font-size: 0.78rem;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+.estado-reci .etiqueta-estado { color: var(--texto); }
+
+.entrega-cliente {
+    font-weight: 800;
+    font-size: 1.15rem;
+    margin: 0 0 0.6rem;
+}
+
+/* ---------- Datos de contacto ---------- */
+.entrega-datos {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.entrega-datos li {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+    color: var(--texto-suave);
+}
+
+.entrega-datos i {
+    color: var(--verde);
+    font-size: 1.1rem;
+    line-height: 1.3;
+}
+
+.entrega-datos a {
+    color: var(--texto);
+    font-weight: 700;
+    text-decoration: none;
+}
+.entrega-datos a:hover { color: var(--naranja-oscuro); text-decoration: underline; }
+
+/* ---------- Total y pago ---------- */
+.entrega-cobro {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    background: var(--crema);
+    border-radius: 0.625rem;
+    padding: 0.6rem 0.8rem;
+    margin-bottom: 0.75rem;
+}
+
+.entrega-total {
+    font-family: var(--fuente-titulo);
+    font-weight: 800;
+    font-size: 1.6rem;
+    color: var(--naranja-oscuro);
+}
+
+.etiqueta-pago {
+    border-radius: 999rem;
+    padding: 0.2rem 0.7rem;
+    font-size: 0.85rem;
+    font-weight: 800;
+}
+.pago-ok        { background: var(--verde-claro); color: var(--verde-oscuro); }
+.pago-pendiente { background: #FFF3CC; color: #5C3B00; }
+
+.entrega-repartidor {
+    color: var(--texto-suave);
+    font-weight: 700;
+    margin: 0 0 0.75rem;
+}
+.entrega-repartidor i { color: var(--verde); }
+
+/* ---------- Botones ---------- */
+.entrega-acciones {
+    margin-top: auto;   /* los botones quedan siempre abajo de la tarjeta */
+    padding-top: 0.75rem;
+    border-top: 0.0625rem solid var(--borde);
+}
+
+.btn-entregado {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: var(--verde);
+    --bs-btn-border-color: var(--verde);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--verde-oscuro);
+    --bs-btn-hover-border-color: var(--verde-oscuro);
+    text-transform: uppercase;
+}
+
+.casilla-cobro {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 700;
+    background: #FFF3CC;
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.6rem;
+}
+
+.entrega-espera {
+    color: var(--texto-suave);
+    font-weight: 700;
+    text-align: center;
+}
+
+/* ---------- Sin pedidos ---------- */
+.sin-entregas {
+    background: #fff;
+    border-radius: var(--radio);
+    box-shadow: var(--sombra);
+    text-align: center;
+    padding: 3rem 1rem;
+    color: var(--texto-suave);
+    font-weight: 700;
+}
+
+.sin-entregas i {
+    display: block;
+    font-size: 3rem;
+    color: var(--verde);
+    margin-bottom: 0.5rem;
 }

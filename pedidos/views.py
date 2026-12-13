@@ -341,12 +341,12 @@ def lista_delivery(request):
 def asignar_repartidor(request, pedido_id):
     pedido = get_object_or_404(Pedido.objects.select_for_update(), pk=pedido_id)
     if pedido.modalidad_entrega != 'DESP' or pedido.estado in ('ENTR', 'CANC'):
-        messages.error(request, 'Este pedido no admite asignaci?n de reparto.')
+        messages.error(request, 'Este pedido no admite asignación de reparto.')
         return redirect('lista_delivery')
     try:
         repartidor_id = int(request.POST.get('repartidor_id', ''))
     except ValueError:
-        messages.error(request, 'Selecciona un repartidor v?lido.')
+        messages.error(request, 'Selecciona un repartidor válido.')
         return redirect('lista_delivery')
     repartidor = get_object_or_404(Repartidor.objects.select_for_update(), pk=repartidor_id, activo=True)
     if pedido.repartidor_id != repartidor.pk:
