@@ -128,6 +128,8 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
         super().clean()
         if self.repartidor_id and self.rol != self.Rol.REPARTIDOR:
             raise ValidationError({"repartidor": "Solo una cuenta con rol repartidor puede vincularse a un perfil."})
+        if self.rol == self.Rol.REPARTIDOR and not self.repartidor_id:
+            raise ValidationError({"repartidor": "Una cuenta de repartidor debe tener un perfil de repartidor."})
 
     def esta_bloqueado(self) -> bool:
         if self.bloqueado_hasta:
@@ -164,7 +166,9 @@ class BitacoraEvento(models.Model):
         LOGOUT = "LOGOUT", "Cierre de sesión"
         ACCESO_DENEGADO = "ACCESO_DENEGADO", "Acceso denegado por rol (HTTP 403)"
         CAMBIO_ESTADO_PEDIDO = "CAMBIO_ESTADO_PEDIDO", "Cambio de estado de pedido"
-        CONFIRMACION_PAGO = "CONFIRMACION_PAGO", "Confirmación de pago por transferencia"
+        CONFIRMACION_PAGO = "CONFIRMACION_PAGO", "Confirmación de pago"
+        RECHAZO_PAGO = "RECHAZO_PAGO", "Pago rechazado"
+        DEVOLUCION_PAGO = "DEVOLUCION_PAGO", "Devolución de pago"
 
     id_evento = models.AutoField(primary_key=True)
     usuario = models.ForeignKey(
