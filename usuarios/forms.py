@@ -1,6 +1,5 @@
 from django import forms
 from django.contrib.auth.password_validation import validate_password
-from django.core.validators import RegexValidator
 from django.utils import timezone
 from .models import Usuario, Repartidor
 
@@ -117,11 +116,24 @@ class RepartidorForm(forms.ModelForm):
         model = Repartidor
         fields = ["nombre_repartidor", "telefono", "activo"]
 
+    def clean_telefono(self):
+        telefono = self.cleaned_data.get("telefono", "").strip()
+        #el telefono es opcional, pero si se escribe debe ser valido
+        if telefono:
+            validar_telefono(telefono)
+        return telefono
 
-validador_telefono = RegexValidator(
-    regex=r"^\+?[0-9\s\-]{8,20}$",
-    message="Ingresa un número de teléfono válido (mínimo 8 dígitos).",
-)
+
+#revisa que sea un celular chileno: 9 XXXX XXXX (el +56 es opcional)
+def validar_telefono(telefono):
+    numero = telefono.replace(" ", "").replace("-", "").replace("+", "")
+    if numero.startswith("56"):
+        numero = numero[2:]
+    if len(numero) != 9 or not numero.isdigit() or not numero.startswith("9"):
+        raise forms.ValidationError("Ingresa un celular válido, por ejemplo +56 9 1234 5678.")
+    #no se aceptan numeros repetidos como 9 1111 1111
+    if numero[1:] == numero[1] * 8:
+        raise forms.ValidationError("Ingresa un celular válido, por ejemplo +56 9 1234 5678.")
 
 
 class DatosEntregaCheckoutForm(forms.Form):
@@ -153,7 +165,7 @@ class DatosEntregaCheckoutForm(forms.Form):
     telefono = forms.CharField(
         max_length=20,
         required=True,
-        validators=[validador_telefono],
+        validators=[validar_telefono],
         label="Teléfono de contacto *",
         error_messages={"required": "El teléfono de contacto es obligatorio."},
         widget=forms.TextInput(
@@ -220,6 +232,10 @@ class DatosEntregaCheckoutForm(forms.Form):
         valor = self.cleaned_data.get("nombre_cliente", "").strip()
         if not valor:
             raise forms.ValidationError("El nombre completo es obligatorio.")
+        #el nombre solo puede tener letras, espacios, guiones o apostrofes
+        solo_letras = valor.replace(" ", "").replace("-", "").replace("'", "")
+        if not solo_letras.isalpha() or len(solo_letras) < 3:
+            raise forms.ValidationError("El nombre solo puede tener letras.")
         return valor
 
     def clean_telefono(self):
@@ -241,6 +257,14 @@ class DatosEntregaCheckoutForm(forms.Form):
                     "direccion",
                     "La dirección de entrega es obligatoria cuando eliges despacho a domicilio.",
                 )
+            else:
+                #la direccion debe tener nombre de calle y numero
+                tiene_numero = False
+                for caracter in direccion:
+                    if caracter.isdigit():
+                        tiene_numero = True
+                if len(direccion) < 6 or not tiene_numero:
+                    self.add_error("direccion", "Escribe la calle y el número, por ejemplo: Av. Prat 1234.")
             #solo se despacha a las comunas de la lista
             if comuna not in self.COMUNAS_DESPACHO:
                 self.add_error("comuna", "Solo despachamos a las comunas de la lista.")
