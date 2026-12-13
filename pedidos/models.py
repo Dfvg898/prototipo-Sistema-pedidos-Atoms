@@ -54,6 +54,10 @@ class Pedido(models.Model):
     repartidor = models.ForeignKey(
         'usuarios.Repartidor', on_delete=models.PROTECT, null=True, blank=True, related_name='pedidos_asignados'
     )
+    motivo_cancelacion = models.CharField(max_length=200, blank=True)
+    fecha_cancelacion = models.DateTimeField(null=True, blank=True)
+    cancelado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="pedidos_cancelados")
+    stock_descontado = models.BooleanField(default=False)
 
     def calcular_total(self):
         subtotal = 0
