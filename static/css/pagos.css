@@ -1,0 +1,49 @@
+/* Pago y comprobante (lo común está en checkout.css) */
+
+/* Datos de la cuenta y número de operación: solo con "Transferencia" */
+.bloque-transferencia {
+    padding: 1rem 1.25rem;
+    margin-bottom: 1rem;
+    border-left: 0.25rem solid var(--naranja);
+    background: var(--crema);
+    border-radius: 0 0.625rem 0.625rem 0;
+}
+
+/* Comprobante con borde punteado */
+.comprobante {
+    border: 0.125rem dashed var(--verde);
+    border-radius: var(--radio);
+    padding: 1.25rem 1.5rem;
+}
+
+.comprobante-marca {
+    text-align: center;
+    font-family: var(--fuente-titulo);
+    font-weight: 800;
+    font-size: 1.6rem;
+    text-transform: uppercase;
+    color: var(--naranja-oscuro);
+    margin-bottom: 0.75rem;
+}
+
+.comprobante p { margin-bottom: 0.5rem; }
+
+/* Estado del pago como etiqueta de color */
+.estado-pago {
+    display: inline-block;
+    padding: 0.1rem 0.6rem;
+    border-radius: 999rem;
+    font-size: 0.85rem;
+    font-weight: 800;
+    background: #FFF3CC;
+    color: #5C3B00;
+}
+.estado-pago.pagado { background: var(--verde-claro); color: var(--verde-oscuro); }
+.estado-pago.rechazado { background: var(--peligro-fondo); color: var(--peligro); }
+
+/* Al imprimir solo se ve el comprobante */
+@media print {
+    body * { visibility: hidden; }
+    .comprobante, .comprobante * { visibility: visible; }
+    .comprobante { position: absolute; top: 0; left: 0; width: 100%; }
+}

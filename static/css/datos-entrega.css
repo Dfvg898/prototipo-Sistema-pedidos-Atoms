@@ -1,0 +1,21 @@
+/* Datos del cliente y entrega (lo común está en checkout.css) */
+
+/* Bloque de dirección: aparece solo con "Despacho a domicilio" */
+#bloque-despacho {
+    padding: 1rem 1.25rem 0.25rem;
+    margin-bottom: 1rem;
+    border-left: 0.25rem solid var(--naranja);
+    background: var(--crema);
+    border-radius: 0 0.625rem 0.625rem 0;
+}
+
+/* Tarjeta verde con los datos ya guardados */
+.datos-guardados {
+    margin-top: 1.25rem;
+    padding: 1rem;
+    border-radius: 0.625rem;
+    background: var(--verde-claro);
+    border-left: 0.3125rem solid var(--verde);
+    color: var(--verde-oscuro);
+    font-size: 0.95rem;
+}

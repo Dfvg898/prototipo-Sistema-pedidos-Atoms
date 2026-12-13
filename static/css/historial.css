@@ -1,0 +1,88 @@
+/* ==========================================================
+   Historial de pedidos y reportes
+   Usa los colores definidos en catalogo/css/atoms.css
+   ========================================================== */
+
+.titulo-pagina {
+    font-size: clamp(2rem, 4vw, 2.6rem);
+    margin-bottom: 0.25rem;
+}
+
+.panel h2 {
+    font-size: 1.6rem;
+    margin-bottom: 1rem;
+}
+
+/* ---------- Tabla ---------- */
+.tabla-historial thead th {
+    background: var(--verde-oscuro);
+    color: #fff;
+    font-family: var(--fuente-titulo);
+    font-weight: 800;
+    font-size: 1.1rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    padding: 0.8rem 0.75rem;
+    border: 0;
+}
+
+.tabla-historial tbody td {
+    background: transparent;
+    padding: 0.9rem 0.75rem;
+    border-color: var(--borde);
+}
+
+.tabla-historial tbody tr:nth-child(odd) td { background: var(--crema); }
+.tabla-historial tbody tr:hover td { background: #FFF3CC; }
+
+.celda-folio {
+    font-weight: 800;
+    word-break: break-all;
+    min-width: 9rem;
+}
+
+/* ---------- Etiqueta de estado (una por color) ---------- */
+.estado {
+    display: inline-block;
+    padding: 0.3rem 0.85rem;
+    border-radius: 999rem;
+    border: 0.0625rem solid transparent;
+    font-size: 0.85rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.estado-reci { background: #FFF3CC; color: #5C3B00; border-color: var(--amarillo); }
+.estado-prep { background: var(--amarillo); color: var(--texto); }
+.estado-list { background: var(--verde-claro); color: var(--verde-oscuro); border-color: var(--verde); }
+.estado-ecam { background: #E5E7EB; color: #374151; border-color: #9CA3AF; }
+.estado-entr { background: var(--verde-oscuro); color: #fff; }
+.estado-canc { background: var(--peligro-fondo); color: var(--peligro); border-color: var(--peligro); }
+
+/* ---------- Reportes ---------- */
+.numero-resumen {
+    font-family: var(--fuente-titulo);
+    font-weight: 800;
+    font-size: clamp(3rem, 6vw, 4rem);
+    line-height: 1;
+    color: var(--naranja-oscuro);
+    margin: 0.5rem 0 0.75rem;
+}
+
+.producto-reporte { margin-bottom: 1rem; }
+.producto-reporte:last-child { margin-bottom: 0; }
+
+.barra {
+    height: 0.75rem;
+    margin-top: 0.4rem;
+    border-radius: 999rem;
+    background: var(--verde-claro);
+    overflow: hidden;
+}
+
+.barra-relleno {
+    height: 100%;
+    border-radius: 999rem;
+    background: var(--naranja);
+}

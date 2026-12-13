@@ -1,0 +1,37 @@
+.pagina-acceso {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: clamp(1rem, 4vw, 2rem);
+}
+
+.contenedor-acceso {
+    width: 100%;
+    max-width: 27rem;
+    margin: auto;
+}
+
+.tarjeta-acceso {
+    background-color: #fff;
+    padding: clamp(1.25rem, 5vw, 2rem);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    box-shadow: var(--sombra);
+}
+
+.icono-acceso {
+    width: 3.5rem;
+    height: 3.5rem;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 1rem;
+    border-radius: var(--radio);
+    background-color: var(--verde-claro);
+    color: var(--verde-oscuro);
+    font-size: 1.5rem;
+}
+
+.tarjeta-acceso .form-control {
+    min-height: 2.75rem;
+}

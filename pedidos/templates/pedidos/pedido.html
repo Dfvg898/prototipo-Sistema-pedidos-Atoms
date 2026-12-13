@@ -1,0 +1,162 @@
+{% extends "catalogo/base.html" %}
+{% load static %}
+
+{% block body_class %}fondo-pedidos{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/pedido.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="container-fluid px-3 px-xl-4 py-4">
+
+    <!-- Título, filtro por canal y orden -->
+    <div class="barra-pedidos">
+        <h1 class="titulo-pedidos">Pedidos activos</h1>
+
+        <div class="filtro-canal" role="group" aria-label="Filtrar por canal">
+            <button type="button" class="activo" data-filtro="TODOS" aria-pressed="true">Todos</button>
+            <button type="button" data-filtro="WEB" aria-pressed="false">Web</button>
+            <button type="button" data-filtro="WHAT" aria-pressed="false">WhatsApp</button>
+            <button type="button" data-filtro="MESO" aria-pressed="false">Mesón</button>
+        </div>
+
+        <select class="form-select w-auto ms-lg-auto" id="ordenPedidos" aria-label="Ordenar pedidos por hora de ingreso">
+            <option value="antiguo" selected>Hora de ingreso: más antiguo primero</option>
+            <option value="reciente">Hora de ingreso: más reciente primero</option>
+        </select>
+    </div>
+
+    <!-- Tablero: una columna por estado -->
+    <div class="row g-3">
+        <div class="col-12 col-md-6 col-xl-3">
+            <section class="columna columna-recibido" aria-labelledby="titRecibido">
+                <h2 class="columna-titulo" id="titRecibido">Recibido <span class="contador">{{ pedidos_recibidos|length }}</span></h2>
+                {% for pedido in pedidos_recibidos %}
+                    {% include 'pedidos/_tarjeta_pedido.html' with estado='PREP' texto='Pasar a preparación' icono='bi-arrow-right-circle' %}
+                {% empty %}
+                <p class="columna-vacia">No hay pedidos recibidos.</p>
+                {% endfor %}
+            </section>
+        </div>
+
+        <div class="col-12 col-md-6 col-xl-3">
+            <section class="columna columna-preparacion" aria-labelledby="titPreparacion">
+                <h2 class="columna-titulo" id="titPreparacion">En preparación <span class="contador">{{ pedidos_preparacion|length }}</span></h2>
+                {% for pedido in pedidos_preparacion %}
+                    {% include 'pedidos/_tarjeta_pedido.html' with estado='LIST' texto='Marcar como listo' icono='bi-check-circle' %}
+                {% empty %}
+                <p class="columna-vacia">No hay pedidos en preparación.</p>
+                {% endfor %}
+            </section>
+        </div>
+
+        <div class="col-12 col-md-6 col-xl-3">
+            <section class="columna columna-listo" aria-labelledby="titListo">
+                <h2 class="columna-titulo" id="titListo">Listo <span class="contador">{{ pedidos_listos|length }}</span></h2>
+                {% for pedido in pedidos_listos %}
+                    {% if pedido.modalidad_entrega == 'DESP' %}
+                    {% include 'pedidos/_tarjeta_pedido.html' with estado='ECAM' texto='Marcar en camino' icono='bi-truck' %}
+                    {% else %}
+                    {% include 'pedidos/_tarjeta_pedido.html' with estado='ENTR' texto='Marcar como entregado' icono='bi-bag-check' %}
+                    {% endif %}
+                {% empty %}
+                <p class="columna-vacia">No hay pedidos listos.</p>
+                {% endfor %}
+            </section>
+        </div>
+
+        <div class="col-12 col-md-6 col-xl-3">
+            <section class="columna columna-camino" aria-labelledby="titCamino">
+                <h2 class="columna-titulo" id="titCamino">En camino <span class="contador">{{ pedidos_camino|length }}</span></h2>
+                {% for pedido in pedidos_camino %}
+                    {% include 'pedidos/_tarjeta_pedido.html' with estado='ENTR' texto='Marcar como entregado' icono='bi-bag-check' %}
+                {% empty %}
+                <p class="columna-vacia">No hay pedidos en camino.</p>
+                {% endfor %}
+            </section>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block overlays %}
+<!-- Ventana para cancelar con motivo -->
+<div class="modal fade" id="modalCancelar" tabindex="-1" aria-labelledby="tituloCancelar" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="POST" action="{% url 'cambiar_estado' 0 %}" id="formCancelar">
+            {% csrf_token %}
+            <input type="hidden" name="estado" value="CANC">
+
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="tituloCancelar">Cancelar pedido <span id="folioCancelar"></span></h2>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+
+            <div class="modal-body">
+                <label for="motivo" class="form-label">Motivo de la cancelación</label>
+                <select class="form-select mb-3" id="motivo" name="motivo_cancelacion" required>
+                    <option value="" selected disabled>Selecciona un motivo</option>
+                    <option value="El cliente se arrepintió">El cliente se arrepintió</option>
+                    <option value="Producto sin stock">Producto sin stock</option>
+                    <option value="Pago no confirmado">Pago no confirmado</option>
+                    <option value="Otro">Otro</option>
+                </select>
+                <label for="detalle" class="form-label">Detalle (opcional)</label>
+                <textarea class="form-control" id="detalle" name="detalle" rows="3" maxlength="200"></textarea>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Volver</button>
+                <button type="submit" class="btn btn-danger">Confirmar cancelación</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // 1. Al abrir la ventana de cancelar, el formulario apunta al pedido elegido
+    document.getElementById('modalCancelar').addEventListener('show.bs.modal', function (event) {
+        const boton = event.relatedTarget;
+        const formulario = document.getElementById('formCancelar');
+        formulario.action = "{% url 'cambiar_estado' 0 %}".replace('/0/', '/' + boton.dataset.pedido + '/');
+        document.getElementById('folioCancelar').textContent = boton.dataset.folio;
+        formulario.reset();
+    });
+
+    // 2. Filtro por canal (Todos / Web / WhatsApp / Mesón)
+    const botonesFiltro = document.querySelectorAll('.filtro-canal button');
+    botonesFiltro.forEach(function (boton) {
+        boton.addEventListener('click', function () {
+            botonesFiltro.forEach(function (b) {
+                b.classList.toggle('activo', b === boton);
+                b.setAttribute('aria-pressed', b === boton);
+            });
+            const filtro = boton.dataset.filtro;
+            document.querySelectorAll('.columna').forEach(function (columna) {
+                let visibles = 0;
+                columna.querySelectorAll('.tarjeta-pedido').forEach(function (tarjeta) {
+                    const mostrar = filtro === 'TODOS' || tarjeta.dataset.origen === filtro;
+                    tarjeta.classList.toggle('d-none', !mostrar);
+                    if (mostrar) visibles++;
+                });
+                columna.querySelector('.contador').textContent = visibles;
+            });
+        });
+    });
+
+    // 3. Ordenar por hora de ingreso
+    document.getElementById('ordenPedidos').addEventListener('change', function () {
+        const reciente = this.value === 'reciente';
+        document.querySelectorAll('.columna').forEach(function (columna) {
+            const tarjetas = Array.from(columna.querySelectorAll('.tarjeta-pedido'));
+            tarjetas.sort(function (a, b) {
+                return reciente ? b.dataset.hora - a.dataset.hora : a.dataset.hora - b.dataset.hora;
+            });
+            tarjetas.forEach(function (t) { columna.appendChild(t); });
+        });
+    });
+</script>
+{% endblock %}
