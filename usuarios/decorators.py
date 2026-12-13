@@ -39,3 +39,17 @@ def rol_requerido(*roles_permitidos):
         return _wrapped_view
 
     return decorator
+
+
+#guarda en la bitacora quien hizo la accion y sobre que pedido
+def guardar_bitacora(request, tipo, descripcion, pedido=None):
+    id_pedido = None
+    if pedido:
+        id_pedido = pedido.id
+    BitacoraEvento.objects.create(
+        usuario=request.user,
+        id_pedido=id_pedido,
+        tipo=tipo,
+        descripcion=descripcion[:255],
+        ip_origen=obtener_ip_cliente(request),
+    )
