@@ -227,6 +227,7 @@ class AutenticacionYSeguridadHUTests(TestCase):
                 "telefono": "+56 9 1234 5678",
                 "modalidad_entrega": "DESPACHO",
                 "direccion": "Av. Principal 1234",
+                "comuna": "Arica",
                 "referencia": "Casa azul frente a la plaza",
                 "observaciones": "Tocar timbre",
             },
@@ -235,7 +236,8 @@ class AutenticacionYSeguridadHUTests(TestCase):
         datos = self.client.session.get("datos_entrega_pedido")
         self.assertEqual(datos["modalidad_entrega"], "DESPACHO")
         self.assertEqual(datos["direccion"], "Av. Principal 1234")
-        self.assertEqual(datos["costo_despacho"], 2000)
+        #el costo depende de la hora: 3000 antes de las 22:00 y 3500 despues
+        self.assertIn(datos["costo_despacho"], [3000, 3500])
 
     def test_hu06_hu08_bloquea_despacho_sin_direccion_y_marca_rojo(self):
         response = self.client.post(

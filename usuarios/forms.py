@@ -1,7 +1,21 @@
 from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.core.validators import RegexValidator
+from django.utils import timezone
 from .models import Usuario, Repartidor
+
+
+#el costo del delivery depende de la hora (hora de Chile)
+HORA_TARIFA_NOCHE = 22
+COSTO_DESPACHO_DIA = 3000
+COSTO_DESPACHO_NOCHE = 3500
+
+
+def costo_despacho_actual():
+    hora_actual = timezone.localtime().hour
+    if hora_actual >= HORA_TARIFA_NOCHE:
+        return COSTO_DESPACHO_NOCHE
+    return COSTO_DESPACHO_DIA
 
 
 class LoginPersonalForm(forms.Form):
@@ -116,7 +130,11 @@ class DatosEntregaCheckoutForm(forms.Form):
         (MODALIDAD_RETIRO, "Retiro en local"),
         (MODALIDAD_DESPACHO, "Despacho a domicilio"),
     ]
-    COSTO_DESPACHO_FIJO = 2000
+    #comunas donde se despacha
+    COMUNAS_DESPACHO = ["Arica"]
+    OPCIONES_COMUNA = [("", "Selecciona tu comuna")]
+    for nombre_comuna in COMUNAS_DESPACHO:
+        OPCIONES_COMUNA.append((nombre_comuna, nombre_comuna))
 
     nombre_cliente = forms.CharField(
         max_length=100,
@@ -164,6 +182,12 @@ class DatosEntregaCheckoutForm(forms.Form):
             }
         ),
     )
+    comuna = forms.ChoiceField(
+        choices=OPCIONES_COMUNA,
+        required=False,
+        label="Comuna *",
+        widget=forms.Select(attrs={"id": "comuna", "class": "form-select"}),
+    )
     referencia = forms.CharField(
         max_length=200,
         required=False,
@@ -208,6 +232,7 @@ class DatosEntregaCheckoutForm(forms.Form):
         modalidad = cleaned_data.get("modalidad_entrega")
         direccion = (cleaned_data.get("direccion") or "").strip()
         referencia = (cleaned_data.get("referencia") or "").strip()
+        comuna = cleaned_data.get("comuna")
 
         if modalidad == self.MODALIDAD_DESPACHO:
             if not direccion:
@@ -215,11 +240,15 @@ class DatosEntregaCheckoutForm(forms.Form):
                     "direccion",
                     "La dirección de entrega es obligatoria cuando eliges despacho a domicilio.",
                 )
+            #solo se despacha a las comunas de la lista
+            if comuna not in self.COMUNAS_DESPACHO:
+                self.add_error("comuna", "Solo despachamos a las comunas de la lista.")
+            cleaned_data["costo_despacho"] = costo_despacho_actual()
             cleaned_data["direccion"] = direccion
             cleaned_data["referencia"] = referencia
-            cleaned_data["costo_despacho"] = self.COSTO_DESPACHO_FIJO
         else:
             cleaned_data["direccion"] = ""
+            cleaned_data["comuna"] = ""
             cleaned_data["referencia"] = ""
             cleaned_data["costo_despacho"] = 0
 

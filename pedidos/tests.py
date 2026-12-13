@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from usuarios.forms import costo_despacho_actual
 from django.urls import reverse
 
 from catalogo.models import Categoria, OpcionPersonalizacion, Producto
@@ -23,7 +24,7 @@ class CheckoutTests(TestCase):
         self.assertContains(self.client.get(reverse("ver_carrito")), "7000")
         entrega = self.client.post(reverse("datos_entrega"), {
             "nombre_cliente": "Cliente de prueba", "telefono": "+56912345678",
-            "modalidad_entrega": "DESPACHO", "direccion": "Calle de prueba 123",
+            "modalidad_entrega": "DESPACHO", "direccion": "Calle de prueba 123", "comuna": "Arica",
         }, follow=True)
         self.assertContains(entrega, f'action="{reverse("crear_pedido")}"')
         self.assertEqual(self.client.get(reverse("crear_pedido")).status_code, 405)
@@ -31,7 +32,8 @@ class CheckoutTests(TestCase):
         pedido = Pedido.objects.get()
         url_pago = reverse("seleccionar_pago", args=[pedido.pk])
         self.assertRedirects(respuesta, url_pago)
-        self.assertEqual(pedido.total, 9000)
+        #7000 de productos + el despacho segun la hora
+        self.assertEqual(pedido.total, 7000 + costo_despacho_actual())
         self.assertEqual(pedido.detalle.get().cantidad, 2)
         self.assertFalse(self.client.session["carrito"])
         self.assertEqual(self.client_class().get(url_pago).status_code, 404)

@@ -7,6 +7,7 @@ from .models import AsignacionDespacho, Cliente, DetallePedido, Pedido, Pago
 from usuarios.decorators import rol_requerido, guardar_bitacora
 from usuarios.models import AvisoWhatsApp, BitacoraEvento, Usuario, Repartidor
 from usuarios.notificaciones import registrar_aviso_whatsapp
+from usuarios.forms import costo_despacho_actual
 from catalogo.models import Producto, OpcionPersonalizacion
 from django.db import transaction
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -453,7 +454,11 @@ def crear_pedido(request):
         subtotal += precio * cantidad
         productos_validos.append((item, producto, cantidad, precio))
 
-    costo_despacho = int(datos.get('costo_despacho', 0))
+    #el costo del despacho se calcula con la hora en que se confirma el pedido
+    if datos.get('modalidad_entrega') == 'DESPACHO':
+        costo_despacho = costo_despacho_actual()
+    else:
+        costo_despacho = 0
     total = subtotal + costo_despacho
 
     if datos.get('modalidad_entrega') == 'DESPACHO':

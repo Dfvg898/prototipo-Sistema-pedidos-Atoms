@@ -72,6 +72,13 @@
                         {% endif %}
                     </div>
                     <div class="mb-3">
+                        <label for="comuna" class="form-label">Comuna <span class="text-danger">*</span></label>
+                        {{ form.comuna }}
+                        {% if form.comuna.errors %}
+                        <div class="invalid-feedback d-block">{{ form.comuna.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="mb-3">
                         <label for="referencia" class="form-label">Referencia de la dirección</label>
                         {{ form.referencia }}
                         {% if form.referencia.errors %}
@@ -132,7 +139,7 @@
                     <div><strong>Cliente:</strong> {{ datos_guardados.nombre_cliente }} ({{ datos_guardados.telefono }})</div>
                     <div><strong>Modalidad:</strong> {% if datos_guardados.modalidad_entrega == 'DESPACHO' %}Despacho a domicilio{% else %}Retiro en local{% endif %}</div>
                     {% if datos_guardados.direccion %}
-                    <div><strong>Dirección:</strong> {{ datos_guardados.direccion }}{% if datos_guardados.referencia %} ({{ datos_guardados.referencia }}){% endif %}</div>
+                    <div><strong>Dirección:</strong> {{ datos_guardados.direccion }}, {{ datos_guardados.comuna }}{% if datos_guardados.referencia %} ({{ datos_guardados.referencia }}){% endif %}</div>
                     {% endif %}
                     {% if datos_guardados.observaciones %}
                     <div><strong>Indicaciones:</strong> {{ datos_guardados.observaciones }}</div>

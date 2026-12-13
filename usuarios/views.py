@@ -13,6 +13,7 @@ from .forms import (
     UsuarioEditarForm,
     RepartidorForm,
     DatosEntregaCheckoutForm,
+    costo_despacho_actual,
 )
 from .decorators import obtener_ip_cliente, rol_requerido
 
@@ -333,6 +334,7 @@ def datos_entrega_view(request):
                 "telefono": datos["telefono"],
                 "modalidad_entrega": datos["modalidad_entrega"],
                 "direccion": datos["direccion"],
+                "comuna": datos["comuna"],
                 "referencia": datos["referencia"],
                 "observaciones": datos["observaciones"],
                 "subtotal": subtotal,
@@ -350,7 +352,7 @@ def datos_entrega_view(request):
                 "modalidad_entrega", DatosEntregaCheckoutForm.MODALIDAD_RETIRO
             )
             costo_despacho = (
-                DatosEntregaCheckoutForm.COSTO_DESPACHO_FIJO
+                costo_despacho_actual()
                 if modalidad_actual == DatosEntregaCheckoutForm.MODALIDAD_DESPACHO
                 else 0
             )
@@ -367,7 +369,7 @@ def datos_entrega_view(request):
             "modalidad_entrega", DatosEntregaCheckoutForm.MODALIDAD_RETIRO
         )
         costo_despacho = (
-            DatosEntregaCheckoutForm.COSTO_DESPACHO_FIJO
+            costo_despacho_actual()
             if modalidad_actual == DatosEntregaCheckoutForm.MODALIDAD_DESPACHO
             else 0
         )
@@ -381,7 +383,7 @@ def datos_entrega_view(request):
             "modalidad_actual": modalidad_actual,
             "subtotal": subtotal,
             "costo_despacho": costo_despacho,
-            "costo_despacho_fijo": DatosEntregaCheckoutForm.COSTO_DESPACHO_FIJO,
+            "costo_despacho_fijo": costo_despacho_actual(),
             "total_estimado": total_estimado,
             "datos_guardados": request.session.get("datos_entrega_pedido"),
             "hay_carrito": bool(carrito),
