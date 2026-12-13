@@ -40,37 +40,103 @@ def ver_pedidos(request):
         'pedidos_camino': pedidos_camino,
     })
 
+#estados a los que puede pasar cada estado
+SIGUIENTES_ESTADOS = {
+    'RECI': ['PREP', 'CANC'],
+    'PREP': ['LIST', 'CANC'],
+    'LIST': ['ECAM', 'ENTR', 'CANC'],
+    'ECAM': ['ENTR', 'CANC'],
+    'ENTR': [],
+    'CANC': [],
+}
+
 #Cambiar estado del pedido
-@rol_requerido(Usuario.Rol.DUENO, Usuario.Rol.CAJERO)
+@rol_requerido(Usuario.Rol.DUENO, Usuario.Rol.CAJERO, Usuario.Rol.REPARTIDOR)
 @require_POST
 @transaction.atomic
 def cambiar_estado(request, pedido_id):
     pedido = get_object_or_404(Pedido.objects.select_for_update(), pk=pedido_id)
     estado_anterior = pedido.estado
-    #se busca pedido
     nuevo_estado = request.POST.get('estado')
-    #se comprueba que exista
-    estados_validos = [estado[0] for estado in Pedido.ESTADOS]
-    if nuevo_estado in estados_validos:
-        pedido.estado = nuevo_estado
+    pago = Pago.objects.filter(pedido=pedido).first()
 
-        #en caso que se cancele se guarda con un motivo
-        if nuevo_estado == 'CANC':
-            motivo = request.POST.get('motivo_cancelacion', '').strip()
-            detalle = request.POST.get('detalle', '').strip()
-            if detalle:
-                motivo = f'{motivo} - {detalle}' if motivo else detalle
-
-            if motivo:
-                pedido.observaciones += '\nMotivo: ' + motivo
-        pedido.save()
-        if nuevo_estado == "LIST" and estado_anterior != "LIST":
-            registrar_aviso_whatsapp(pedido, AvisoWhatsApp.Evento.LISTO, estado_anterior=estado_anterior)
-        messages.success(request, 'El estado del pedido fue actualizado correctamente')
-
+    #el repartidor vuelve a su lista de entregas, el resto al tablero
+    if request.user.rol == Usuario.Rol.REPARTIDOR:
+        volver = 'lista_delivery'
     else:
-        messages.error(request, 'El estado seleccionado no es vàlido')
-    return redirect('ver_pedidos')
+        volver = 'ver_pedidos'
+
+    #el repartidor solo puede cambiar sus pedidos a En camino o Entregado
+    if request.user.rol == Usuario.Rol.REPARTIDOR:
+        es_suyo = pedido.repartidor_id is not None and pedido.repartidor_id == request.user.repartidor_id
+        if not es_suyo or nuevo_estado not in ['ECAM', 'ENTR']:
+            messages.error(request, 'Solo puedes actualizar tus pedidos asignados')
+            return redirect(volver)
+
+    #se revisa que el cambio siga el camino permitido
+    if nuevo_estado not in SIGUIENTES_ESTADOS.get(pedido.estado, []):
+        messages.error(request, 'No se puede hacer ese cambio de estado')
+        return redirect(volver)
+
+    #En camino: solo despacho y con repartidor asignado
+    if nuevo_estado == 'ECAM':
+        if pedido.modalidad_entrega != 'DESP':
+            messages.error(request, 'Solo los pedidos con despacho pueden estar En camino')
+            return redirect(volver)
+        if pedido.repartidor is None:
+            messages.error(request, 'Primero asigna un repartidor')
+            return redirect(volver)
+
+    #Entregado: el pago debe estar confirmado
+    if nuevo_estado == 'ENTR':
+        if pedido.modalidad_entrega == 'DESP' and pedido.estado != 'ECAM':
+            messages.error(request, 'El pedido debe estar En camino antes de entregarse')
+            return redirect(volver)
+        #si se cobro en efectivo o tarjeta al entregar, se confirma el pago
+        if request.POST.get('cobrado') and pago and pago.medio_pago != 'TRAN' and pago.estado == 'PEND':
+            confirmar_pago(request, pago)
+        if pago is None or pago.estado != 'PAGA':
+            messages.error(request, 'No se puede entregar: el pago no esta confirmado')
+            return redirect(volver)
+
+    #Cancelado: el motivo es obligatorio y se guarda en su propio campo
+    if nuevo_estado == 'CANC':
+        motivo = request.POST.get('motivo_cancelacion', '').strip()
+        detalle = request.POST.get('detalle', '').strip()
+        if motivo == '' or (motivo == 'Otro' and detalle == ''):
+            messages.error(request, 'Debes escribir el motivo de la cancelacion')
+            return redirect(volver)
+        if detalle:
+            motivo = motivo + ' - ' + detalle
+        pedido.motivo_cancelacion = motivo
+
+        #si el pedido ya estaba pagado se registra la devolucion
+        if pago and pago.estado == 'PAGA':
+            pago.estado = 'DEVU'
+            pago.save()
+            guardar_bitacora(request, BitacoraEvento.TipoEvento.DEVOLUCION_PAGO,
+                             f'Devolucion del pago del pedido {pedido.folio}', pedido)
+            messages.warning(request, 'El pedido estaba pagado: hay que devolver el dinero')
+
+        #se devuelve el stock de los productos
+        for detalle_pedido in pedido.detalle.all():
+            producto = detalle_pedido.producto
+            producto.stock = producto.stock + detalle_pedido.cantidad
+            producto.save()
+
+    pedido.estado = nuevo_estado
+    pedido.save()
+
+    #se registra el cambio en la bitacora
+    descripcion = f'Pedido {pedido.folio}: {estado_anterior} a {nuevo_estado}'
+    if nuevo_estado == 'CANC':
+        descripcion = descripcion + f'. Motivo: {pedido.motivo_cancelacion}'
+    guardar_bitacora(request, BitacoraEvento.TipoEvento.CAMBIO_ESTADO_PEDIDO, descripcion, pedido)
+
+    if nuevo_estado == "LIST":
+        registrar_aviso_whatsapp(pedido, AvisoWhatsApp.Evento.LISTO, estado_anterior=estado_anterior)
+    messages.success(request, 'El estado del pedido fue actualizado correctamente')
+    return redirect(volver)
 
 #historial de pedido
 @rol_requerido(Usuario.Rol.DUENO, Usuario.Rol.CAJERO)

@@ -11,6 +11,23 @@
                 <p>{{ pedido.cliente.telefono }} ? {{ pedido.direccion_entrega }}</p>
                 {% if pedido.referencia %}<p>{{ pedido.referencia }}</p>{% endif %}
                 {% if pedido.repartidor %}<p>Asignado a {{ pedido.repartidor }}</p>{% endif %}
+                {% if not puede_asignar %}
+                    <form method="post" action="{% url 'cambiar_estado' pedido.pk %}" class="mb-2">
+                        {% csrf_token %}
+                        {% if pedido.estado == 'LIST' %}
+                            <input type="hidden" name="estado" value="ECAM">
+                            <button class="btn btn-primary" type="submit">Salir a entregar</button>
+                        {% elif pedido.estado == 'ECAM' %}
+                            <input type="hidden" name="estado" value="ENTR">
+                            {% if pedido.pago.estado == 'PEND' and pedido.pago.medio_pago != 'TRAN' %}
+                            <label class="d-block">
+                                <input type="checkbox" name="cobrado" value="1" required> Ya cobré el pago
+                            </label>
+                            {% endif %}
+                            <button class="btn btn-success" type="submit">Marcar entregado</button>
+                        {% endif %}
+                    </form>
+                {% endif %}
                 {% if puede_asignar %}
                     <form method="post" action="{% url 'asignar_repartidor' pedido.pk %}">
                         {% csrf_token %}

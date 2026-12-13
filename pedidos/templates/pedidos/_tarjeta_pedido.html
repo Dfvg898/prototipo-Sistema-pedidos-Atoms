@@ -27,6 +27,11 @@
         <form method="POST" action="{% url 'cambiar_estado' pedido.id %}">
             {% csrf_token %}
             <input type="hidden" name="estado" value="{{ estado }}">
+            {% if estado == 'ENTR' and pedido.pago.estado == 'PEND' and pedido.pago.medio_pago != 'TRAN' %}
+            <label class="d-block small">
+                <input type="checkbox" name="cobrado" value="1" required> Ya cobré el pago
+            </label>
+            {% endif %}
             <button type="submit" class="boton-estado"><i class="bi {{ icono }}"></i> {{ texto }}</button>
         </form>
         <button type="button" class="boton-cancelar" data-bs-toggle="modal" data-bs-target="#modalCancelar"
