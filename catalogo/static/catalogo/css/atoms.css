@@ -64,6 +64,66 @@ h1, h2, h3, h4, h5, .h1, .h2, .h3, .h4, .h5 {
 .navbar-atoms .nav-link:hover,
 .navbar-atoms .nav-link:focus { color: var(--naranja-oscuro) !important; }
 
+/* Botón con el nombre del usuario */
+.btn-cuenta {
+    background: var(--verde-claro);
+    color: var(--verde-oscuro);
+    border: 0;
+}
+.btn-cuenta:hover,
+.btn-cuenta:focus-visible,
+.btn-cuenta.show {
+    background: var(--verde);
+    color: #fff;
+}
+
+/* Barra de gestión (solo personal) */
+.barra-gestion { background: var(--verde-oscuro); }
+
+.barra-gestion .container {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    overflow-x: auto;   /* en el celular se desliza hacia los lados */
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+}
+
+.barra-gestion-titulo {
+    color: var(--amarillo);
+    font-family: var(--fuente-titulo);
+    font-weight: 800;
+    font-size: 1.1rem;
+    text-transform: uppercase;
+    white-space: nowrap;
+    margin-right: 0.75rem;
+}
+
+.barra-gestion a {
+    color: #fff;
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 0.95rem;
+    white-space: nowrap;
+    padding: 0.45rem 0.8rem;
+    border-radius: 999rem;
+}
+.barra-gestion a:hover { background: rgba(255, 255, 255, 0.12); }
+
+/* la página donde estás se marca en amarillo */
+.barra-gestion a.activo {
+    background: var(--amarillo);
+    color: var(--texto);
+}
+
+.barra-gestion .separador {
+    flex-shrink: 0;
+    width: 0.0625rem;
+    height: 1.5rem;
+    background: rgba(255, 255, 255, 0.3);
+    margin: 0 0.5rem;
+}
+
 /* ---------- 4. Botones ---------- */
 .btn {
     font-weight: 800;

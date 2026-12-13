@@ -31,7 +31,8 @@
     <!-- ==========================================
          NAVBAR
          ========================================== -->
-    <nav class="navbar navbar-expand-lg navbar-atoms sticky-top">
+    <header class="sticky-top">
+    <nav class="navbar navbar-expand-lg navbar-atoms">
         <div class="container">
 
             <a class="marca" href="{% url 'lista' %}" aria-label="Sandwichs Atom's, ir al inicio">
@@ -43,61 +44,28 @@
             </button>
 
             <div class="collapse navbar-collapse" id="menuPrincipal">
-                <!-- Enlaces públicos -->
+                <!-- Enlaces públicos (los ve todo el mundo) -->
                 <ul class="navbar-nav mx-auto mb-2 mb-lg-0 fw-bold text-uppercase">
                     <li class="nav-item"><a class="nav-link text-dark" href="{% url 'lista' %}#menu"><i class="bi bi-grid me-1"></i> Menú</a></li>
                     <li class="nav-item"><a class="nav-link text-dark" href="{% url 'lista' %}#nosotros"><i class="bi bi-heart me-1"></i> Nosotros</a></li>
                     <li class="nav-item"><a class="nav-link text-dark" href="{% url 'lista' %}#ubicacion"><i class="bi bi-geo-alt me-1"></i> Ubicación</a></li>
-
-                    {% if user.is_authenticated and user.rol == 'DUENO' %}
-                    <!-- Enlaces privados de gestión (solo Dueño) -->
-                    <li class="nav-item">
-                        <a class="nav-link {% if activo == 'categorias' %}text-primary{% else %}text-dark{% endif %}" href="{% url 'categorias' %}">
-                            <i class="bi bi-tags me-1"></i> Categorías</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {% if activo == 'productos' %}text-primary{% else %}text-dark{% endif %}" href="{% url 'productos' %}">
-                            <i class="bi bi-box-seam me-1"></i> Productos</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {% if activo == 'opciones' %}text-primary{% else %}text-dark{% endif %}" href="{% url 'opciones_personalizacion' %}">
-                            <i class="bi bi-sliders me-1"></i> Opciones</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {% if activo == 'personal' %}text-primary{% else %}text-dark{% endif %}" href="{% url 'usuarios_personal' %}">
-                            <i class="bi bi-people me-1"></i> Personal</a>
-                    </li>
-                    {% endif %}
                 </ul>
 
                 <div class="d-flex align-items-center gap-2 mt-3 mt-lg-0">
 
                     {% if user.is_authenticated %}
-                    <!-- Menú de gestión: solo para el personal con sesión iniciada -->
+                    <!-- Cuenta del personal: nombre y cerrar sesión -->
                     <div class="dropdown">
-                        <button class="btn btn-outline-secondary dropdown-toggle btn-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bi bi-gear me-1"></i> Cuenta
+                        <button class="btn btn-cuenta dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-person-circle me-1"></i> {{ user.nombre }}
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end">
-                            <!-- Enlaces de gestión según el rol del usuario -->
-                            {% if user.rol == 'DUENO' or user.rol == 'CAJERO' %}
-                            <li><h6 class="dropdown-header">Pedidos</h6></li>
-                            <li><a class="dropdown-item" href="{% url 'ver_pedidos' %}"><i class="bi bi-kanban"></i> Pedidos activos</a></li>
-                            <li><a class="dropdown-item" href="{% url 'historial_pedidos' %}"><i class="bi bi-clock-history"></i> Historial y reportes</a></li>
-                            <li><a class="dropdown-item" href="{% url 'notificaciones_pedidos' %}"><i class="bi bi-whatsapp"></i> Notificaciones</a></li>
-                            {% endif %}
-                            {% if user.rol == 'DUENO' or user.rol == 'CAJERO' or user.rol == 'REPARTIDOR' %}
-                            <li><a class="dropdown-item" href="{% url 'lista_delivery' %}"><i class="bi bi-truck"></i> Delivery</a></li>
-                            {% endif %}
-                            {% block nav_gestion %}{% endblock %}
+                            <li class="dropdown-item-text small text-secondary">{{ user.get_username }}</li>
                             <li><hr class="dropdown-divider"></li>
-                            <li class="dropdown-item-text small text-secondary">
-                                <i class="bi bi-person-circle"></i> {{ user.get_username }}
-                            </li>
                             <li>
                                 <form method="post" action="{% url 'logout' %}">
                                     {% csrf_token %}
-                                    <button type="submit" class="btn btn-outline-secondary btn-sm">
+                                    <button type="submit" class="dropdown-item text-danger">
                                         <i class="bi bi-box-arrow-right me-1"></i> Cerrar sesión
                                     </button>
                                 </form>
@@ -122,6 +90,39 @@
 
         </div>
     </nav>
+
+    {% if user.is_authenticated %}
+    <!-- Barra de gestión: solo la ve el personal, y cada rol ve solo sus enlaces -->
+    {% with pagina=request.resolver_match.url_name|default:'' %}
+    <nav class="barra-gestion" aria-label="Gestión">
+        <div class="container">
+            <span class="barra-gestion-titulo"><i class="bi bi-shop"></i> Gestión</span>
+
+            {% if user.rol == 'DUENO' or user.rol == 'CAJERO' %}
+            <a href="{% url 'ver_pedidos' %}" class="{% if pagina == 'ver_pedidos' %}activo{% endif %}"><i class="bi bi-kanban"></i> Pedidos</a>
+            {% endif %}
+
+            <a href="{% url 'lista_delivery' %}" class="{% if pagina == 'lista_delivery' %}activo{% endif %}"><i class="bi bi-truck"></i> Delivery</a>
+
+            {% if user.rol == 'DUENO' or user.rol == 'CAJERO' %}
+            <a href="{% url 'historial_pedidos' %}" class="{% if pagina == 'historial_pedidos' %}activo{% endif %}"><i class="bi bi-clock-history"></i> Historial</a>
+            <a href="{% url 'notificaciones_pedidos' %}" class="{% if pagina == 'notificaciones_pedidos' %}activo{% endif %}"><i class="bi bi-whatsapp"></i> Avisos</a>
+            {% endif %}
+
+            {% if user.rol == 'DUENO' %}
+            <span class="separador"></span>
+            <a href="{% url 'categorias' %}" class="{% if 'categorias' in pagina %}activo{% endif %}"><i class="bi bi-tags"></i> Categorías</a>
+            <a href="{% url 'productos' %}" class="{% if 'productos' in pagina %}activo{% endif %}"><i class="bi bi-box-seam"></i> Productos</a>
+            <a href="{% url 'opciones_personalizacion' %}" class="{% if 'opciones' in pagina %}activo{% endif %}"><i class="bi bi-sliders"></i> Opciones</a>
+            <a href="{% url 'usuarios_personal' %}" class="{% if 'usuarios_' in pagina and pagina != 'usuarios_alertas_pedidos' %}activo{% endif %}"><i class="bi bi-people"></i> Personal</a>
+            {% endif %}
+
+            {% block nav_gestion %}{% endblock %}
+        </div>
+    </nav>
+    {% endwith %}
+    {% endif %}
+    </header>
 
     <!-- ==========================================
          MENSAJES (django.contrib.messages)
