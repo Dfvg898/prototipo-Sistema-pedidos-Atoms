@@ -1,0 +1,192 @@
+{% extends "catalogo/base.html" %}
+{% load static formato %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/checkout.css' %}">
+<link rel="stylesheet" href="{% static 'css/datos-entrega.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="container py-5">
+
+    {% include 'pedidos/_pasos_compra.html' with paso=2 %}
+
+    <header class="mb-4">
+        <h1 class="titulo-pagina">Datos del cliente</h1>
+        <p class="text-secondary mb-0">Completa tu información de contacto y elige cómo recibir tu pedido.</p>
+    </header>
+
+    <div class="row g-4">
+        <!-- Formulario -->
+        <div class="col-lg-7">
+            <form method="post" action="{% url 'datos_entrega' %}" class="panel" novalidate>
+                {% csrf_token %}
+
+                <h2>Información de contacto</h2>
+                <div class="mb-3">
+                    <label for="nombre" class="form-label">Nombre completo <span class="text-danger">*</span></label>
+                    {{ form.nombre_cliente }}
+                    {% if form.nombre_cliente.errors %}
+                    <div class="invalid-feedback d-block">{{ form.nombre_cliente.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="mb-4">
+                    <label for="telefono" class="form-label">Teléfono de contacto <span class="text-danger">*</span></label>
+                    {{ form.telefono }}
+                    {% if form.telefono.errors %}
+                    <div class="invalid-feedback d-block">{{ form.telefono.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <h2>Modalidad de entrega</h2>
+                <div class="opcion-tarjeta">
+                    <input class="form-check-input" type="radio" name="modalidad_entrega" id="retiro" value="RETIRO"
+                           {% if modalidad_actual != 'DESPACHO' %}checked{% endif %}>
+                    <i class="bi bi-shop" aria-hidden="true"></i>
+                    <label for="retiro">
+                        <strong>Retiro en local</strong>
+                        <small>Retira el pedido directamente en el local, sin costo adicional.</small>
+                    </label>
+                </div>
+                <div class="opcion-tarjeta">
+                    <input class="form-check-input" type="radio" name="modalidad_entrega" id="domicilio" value="DESPACHO"
+                           {% if modalidad_actual == 'DESPACHO' %}checked{% endif %}>
+                    <i class="bi bi-bicycle" aria-hidden="true"></i>
+                    <label for="domicilio">
+                        <strong>Despacho a domicilio</strong>
+                        <small>Recibe el pedido en la dirección indicada (+{{ costo_despacho_fijo|pesos }}).</small>
+                    </label>
+                </div>
+                {% if form.modalidad_entrega.errors %}
+                <div class="invalid-feedback d-block mb-3">{{ form.modalidad_entrega.errors.0 }}</div>
+                {% endif %}
+
+                <!-- Solo se muestra con "Despacho a domicilio" -->
+                <div id="bloque-despacho" class="{% if modalidad_actual != 'DESPACHO' %}d-none{% endif %}">
+                    <div class="mb-3">
+                        <label for="direccion" class="form-label">Dirección de entrega <span class="text-danger">*</span></label>
+                        {{ form.direccion }}
+                        {% if form.direccion.errors %}
+                        <div class="invalid-feedback d-block">{{ form.direccion.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="mb-3">
+                        <label for="referencia" class="form-label">Referencia de la dirección</label>
+                        {{ form.referencia }}
+                        {% if form.referencia.errors %}
+                        <div class="invalid-feedback d-block">{{ form.referencia.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="mb-2">
+                    <label for="indicaciones" class="form-label">Indicaciones adicionales</label>
+                    {{ form.observaciones }}
+                    {% if form.observaciones.errors %}
+                    <div class="invalid-feedback d-block">{{ form.observaciones.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="d-flex flex-wrap justify-content-between gap-2 mt-4">
+                    <a href="{% url 'lista' %}" class="btn btn-outline-secondary">
+                        <i class="bi bi-arrow-left me-1"></i> Volver al catálogo
+                    </a>
+                    <button type="submit" class="btn btn-primary btn-continuar">
+                        Guardar datos <i class="bi bi-check2-circle ms-1"></i>
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Resumen -->
+        <aside class="col-lg-5">
+            <div class="panel">
+                <h2>Resumen de compra</h2>
+
+                {% for item in items_carrito %}
+                <div class="linea-resumen">
+                    <span>
+                        {{ item.cantidad }} × {{ item.nombre_producto }}
+                        {% if item.personalizacion %}<small>{{ item.personalizacion }}</small>{% endif %}
+                    </span>
+                    <span class="precio">{{ item.subtotal|pesos }}</span>
+                </div>
+                {% empty %}
+                <p class="text-secondary">Tu carrito está vacío.</p>
+                {% endfor %}
+
+                <div class="linea-resumen">
+                    <span>Despacho</span>
+                    <span class="precio" id="despacho-valor" data-costo="{{ costo_despacho_fijo }}">{{ costo_despacho|pesos }}</span>
+                </div>
+
+                <div class="total-banda">
+                    <span>Total estimado</span>
+                    <span id="total-valor" data-subtotal="{{ subtotal }}">{{ total_estimado|pesos }}</span>
+                </div>
+
+                {% if datos_guardados %}
+                <div class="datos-guardados">
+                    <div class="fw-bold mb-1"><i class="bi bi-check-circle-fill me-1"></i> Datos registrados para el pedido</div>
+                    <div><strong>Cliente:</strong> {{ datos_guardados.nombre_cliente }} ({{ datos_guardados.telefono }})</div>
+                    <div><strong>Modalidad:</strong> {% if datos_guardados.modalidad_entrega == 'DESPACHO' %}Despacho a domicilio{% else %}Retiro en local{% endif %}</div>
+                    {% if datos_guardados.direccion %}
+                    <div><strong>Dirección:</strong> {{ datos_guardados.direccion }}{% if datos_guardados.referencia %} ({{ datos_guardados.referencia }}){% endif %}</div>
+                    {% endif %}
+                    {% if datos_guardados.observaciones %}
+                    <div><strong>Indicaciones:</strong> {{ datos_guardados.observaciones }}</div>
+                    {% endif %}
+                </div>
+
+                {% url 'crear_pedido' as url_crear_pedido %}
+                {% if hay_carrito and url_crear_pedido %}
+                <form method="post" action="{{ url_crear_pedido }}" class="mt-3">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-primary btn-continuar w-100">
+                        Continuar al pago <i class="bi bi-arrow-right ms-1"></i>
+                    </button>
+                </form>
+                {% endif %}
+                {% else %}
+                <p class="nota-info mb-0">
+                    <i class="bi bi-info-circle me-1"></i>
+                    El costo de despacho solo se aplica si eliges <strong>despacho a domicilio</strong>.
+                </p>
+                {% endif %}
+            </div>
+        </aside>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Muestra u oculta la dirección y recalcula el total según la modalidad elegida
+    (function () {
+        const radioRetiro = document.getElementById("retiro");
+        const radioDomicilio = document.getElementById("domicilio");
+        const bloqueDespacho = document.getElementById("bloque-despacho");
+        const despachoEl = document.getElementById("despacho-valor");
+        const totalEl = document.getElementById("total-valor");
+
+        const subtotal = parseInt(totalEl.dataset.subtotal || "0", 10);
+        const costoDespacho = parseInt(despachoEl.dataset.costo || "0", 10);
+
+        function pesos(numero) {
+            return "$" + numero.toLocaleString("es-CL");
+        }
+
+        function actualizarModalidad() {
+            const esDespacho = radioDomicilio.checked;
+            bloqueDespacho.classList.toggle("d-none", !esDespacho);
+            const costo = esDespacho ? costoDespacho : 0;
+            despachoEl.textContent = pesos(costo);
+            totalEl.textContent = pesos(subtotal + costo);
+        }
+
+        radioRetiro.addEventListener("change", actualizarModalidad);
+        radioDomicilio.addEventListener("change", actualizarModalidad);
+    })();
+</script>
+{% endblock %}

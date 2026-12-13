@@ -1,39 +1,37 @@
-* {
-    box-sizing: border-box;
-}
-body {
+.pagina-acceso {
     min-height: 100vh;
-    margin: 0;
-    background: linear-gradient(135deg, #161a20, #343a40);
+    min-height: 100dvh;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1.25rem;
+    flex-direction: column;
+    padding: clamp(1rem, 4vw, 2rem);
 }
+
 .contenedor-acceso {
     width: 100%;
-    max-width: 430px;
+    max-width: 27rem;
+    margin: auto;
 }
+
 .tarjeta-acceso {
     background-color: #fff;
-    padding: 2rem;
-    border-radius: 18px;
-    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.2);
+    padding: clamp(1.25rem, 5vw, 2rem);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    box-shadow: var(--sombra);
 }
+
 .icono-acceso {
-    width: 60px;
-    height: 60px;
+    width: 3.5rem;
+    height: 3.5rem;
     display: grid;
     place-items: center;
     margin: 0 auto 1rem;
-    border-radius: 16px;
-    background-color: #eaf1ff;
-    color: #0d6efd;
-    font-size: 1.8rem;
+    border-radius: var(--radio);
+    background-color: var(--verde-claro);
+    color: var(--verde-oscuro);
+    font-size: 1.5rem;
 }
-.form-control {
-    padding: 0.7rem;
-}
-.btn-primary {
-    padding: 0.7rem;
+
+.tarjeta-acceso .form-control {
+    min-height: 2.75rem;
 }

@@ -31,6 +31,25 @@ Dependencias entre apps: `pedidos` usa `Producto` (de `catalogo`) y `Repartidor`
 - Pillow (imágenes de productos)
 - Pipenv (entorno virtual)
 
+## Demostración de la integración
+
+En una copia de revisión con Python 3.13, ejecuta estos comandos desde la raíz en PowerShell:
+
+```powershell
+python -m venv .venv
+& ./.venv/Scripts/python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+# Define SECRET_KEY en .env antes de continuar.
+& ./.venv/Scripts/python.exe manage.py migrate
+& ./.venv/Scripts/python.exe manage.py preparar_demo_integracion
+& ./.venv/Scripts/python.exe manage.py test usuarios catalogo pedidos
+& ./.venv/Scripts/python.exe manage.py runserver
+```
+
+El comando de demostración muestra las contraseñas generadas para las cuentas nuevas. Conserva las cuentas existentes al volver a ejecutarlo. Abre el catálogo en `http://127.0.0.1:8000/` como visitante y compra el producto de demostración. En otra sesión, entra como Cajero para ver el panel de pedidos recibidos y Gestión de entregas.
+
+La integración registra avisos para efectivo al seleccionar el medio de pago, para transferencia al verificarla y para pedidos al entrar a Listo. Son avisos de prueba, sin conexión a WhatsApp. Para ver el texto usa `python manage.py simular_whatsapp ATOM-FOLIO confirmacion --registrar` con un folio de tu base.
+
 ## Instalación
 
 Requisitos: Python 3, Git y Pipenv.

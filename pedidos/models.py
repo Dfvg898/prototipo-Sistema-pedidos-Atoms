@@ -48,7 +48,12 @@ class Pedido(models.Model):
     costo_despacho = models.PositiveBigIntegerField(default=0)
     total = models.PositiveBigIntegerField(default=0)
     estado = models.CharField(max_length=15, choices=ESTADOS, default='RECI')
-    repartidor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='pedidos')
+    repartidor_cuenta_anterior = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='pedidos'
+    )
+    repartidor = models.ForeignKey(
+        'usuarios.Repartidor', on_delete=models.PROTECT, null=True, blank=True, related_name='pedidos_asignados'
+    )
 
     def calcular_total(self):
         subtotal = 0
@@ -102,3 +107,44 @@ class Pago(models.Model):
 
     def __str__(self):
         return f"Pago del pedido {self.pedido.folio}"
+
+class AsignacionDespacho(models.Model):
+    pedido = models.ForeignKey(Pedido, on_delete=models.PROTECT, related_name='asignaciones_despacho')
+    repartidor = models.ForeignKey('usuarios.Repartidor', on_delete=models.PROTECT)
+    estado_pedido = models.CharField(max_length=15, choices=Pedido.ESTADOS)
+    asignado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    registrada_en = models.DateTimeField(auto_now_add=True)
+
+class Carrito(models.Model):
+    # Un usuario (Cliente) tiene un solo carrito
+    usuario = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='carrito')
+    creado = models.DateTimeField(auto_now_add=True)
+
+    # Método para calcular el total del carrito
+    def total(self):
+        total = 0
+        # self.itemcarrito_set: campo espejo que se crea de la relación Carrito - ItemCarrito
+        for item in self.itemcarrito_set.all():
+            total += item.subtotal()
+        return total
+
+    def __str__(self):
+        return f"Carrito de {self.usuario.nombre}"
+
+class ItemCarrito(models.Model):
+    # Esta relación crea en Carrito un atributo llamado itemcarrito_set
+    carrito = models.ForeignKey(Carrito, on_delete=models.CASCADE)
+    producto = models.ForeignKey(Producto, on_delete=models.CASCADE)
+    cantidad = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['carrito', 'producto'], name='un_item_por_producto_y_carrito'),
+        ]
+
+    # Método para calcular el precio del item
+    def subtotal(self):
+        return self.cantidad * self.producto.precio_base
+
+    def __str__(self):
+        return f"{self.cantidad} x {self.producto.nombre}"
