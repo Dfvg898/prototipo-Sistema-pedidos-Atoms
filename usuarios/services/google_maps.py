@@ -27,13 +27,13 @@ def validar_direccion_google(direccion):
 
     try:
         with urllib.request.urlopen(solicitud, timeout=15) as respuesta:
-            resultado = json.loads(respuesta.read().decode("utf-8"))
+            resultado = json.loads(respuesta.read().decode("utf-8")).get("result", {})
 
-        informacion = resultado.get("result", {})
-        veredicto = resultado.get("verdict", {})
-        geocode = resultado.get("geocode", {})
-        ubicacion = resultado.get("location", {})
-        direccion_valida = veredicto.get("addressComplete", False)
+            informacion = resultado
+            veredicto = resultado.get("verdict", {})
+            geocode = resultado.get("geocode", {})
+            ubicacion = geocode.get("location", {})
+            direccion_valida = veredicto.get("addressComplete", False)
 
         return {
             "valida": direccion_valida,

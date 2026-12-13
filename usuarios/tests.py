@@ -1,5 +1,8 @@
 from io import StringIO
+from datetime import datetime
 from unittest import skipUnless
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from django.apps import apps
 from django.core.management import call_command
@@ -14,6 +17,63 @@ from .views import (
     EXPIRACION_SESION_CAJERO_SEG,
     EXPIRACION_SESION_REPARTIDOR_SEG,
 )
+
+
+class CheckoutHorarioTests(TestCase):
+    def setUp(self):
+        self.dueno = Usuario.objects.create_user(
+            correo="admin-checkout@atoms.cl",
+            nombre="Administradora",
+            password="ClaveSeguraAtoms2026!",
+            rol=Usuario.Rol.DUENO,
+        )
+        self.datos = {
+            "nombre_cliente": "Cliente de prueba",
+            "telefono": "+56912345678",
+            "modalidad_entrega": "DESPACHO",
+            "direccion": "Calle de prueba 123, Arica",
+            "referencia": "",
+            "observaciones": "",
+        }
+        self.hora_cerrado = datetime(
+            2026, 12, 13, 18, 30, tzinfo=ZoneInfo("America/Santiago")
+        )
+
+    @patch("usuarios.forms.timezone.localtime")
+    def test_cliente_ve_error_especifico_si_el_local_esta_cerrado(self, localtime):
+        localtime.return_value = self.hora_cerrado
+
+        response = self.client.post(reverse("datos_entrega"), self.datos)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "El local está cerrado. Los pedidos se reciben entre las 19:00 y las 02:00.",
+        )
+
+    @patch("usuarios.forms.validar_direccion_google")
+    @patch("usuarios.forms.timezone.localtime")
+    def test_dueno_puede_probar_direccion_fuera_de_horario(
+        self, localtime, validar_direccion
+    ):
+        localtime.return_value = self.hora_cerrado
+        validar_direccion.return_value = {
+            "valida": True,
+            "direccion": "Calle de prueba 123, Arica, Chile",
+            "latitud": -18.4783,
+            "longitud": -70.3126,
+            "nivel_validacion": "PREMISE",
+        }
+        self.client.force_login(self.dueno)
+
+        response = self.client.post(reverse("datos_entrega"), self.datos)
+
+        self.assertRedirects(response, reverse("datos_entrega"))
+        validar_direccion.assert_called_once_with(self.datos["direccion"])
+        self.assertEqual(
+            self.client.session["datos_entrega_pedido"]["direccion"],
+            "Calle de prueba 123, Arica, Chile",
+        )
 
 
 class AutenticacionYSeguridadHUTests(TestCase):
@@ -199,7 +259,11 @@ class AutenticacionYSeguridadHUTests(TestCase):
         res_bitacora = self.client.get(reverse("usuarios_bitacora"))
         self.assertEqual(res_bitacora.status_code, 200)
 
-    def test_hu05_hu07_hu08_hu27_datos_entrega_retiro_sin_direccion(self):
+    @patch("usuarios.forms.timezone.localtime")
+    def test_hu05_hu07_hu08_hu27_datos_entrega_retiro_sin_direccion(self, localtime):
+        localtime.return_value = datetime(
+            2026, 12, 13, 20, 0, tzinfo=ZoneInfo("America/Santiago")
+        )
         response = self.client.post(
             reverse("datos_entrega"),
             {
@@ -219,7 +283,21 @@ class AutenticacionYSeguridadHUTests(TestCase):
         self.assertEqual(datos["costo_despacho"], 0)
         self.assertEqual(datos["observaciones"], "Sin mayonesa y cortar en dos")
 
-    def test_hu05_hu07_hu08_datos_entrega_despacho_calcula_costo(self):
+    @patch("usuarios.forms.validar_direccion_google")
+    @patch("usuarios.forms.timezone.localtime")
+    def test_hu05_hu07_hu08_datos_entrega_despacho_calcula_costo(
+        self, localtime, validar_direccion
+    ):
+        localtime.return_value = datetime(
+            2026, 12, 13, 20, 0, tzinfo=ZoneInfo("America/Santiago")
+        )
+        validar_direccion.return_value = {
+            "valida": True,
+            "direccion": "",
+            "latitud": None,
+            "longitud": None,
+            "nivel_validacion": "PREMISE",
+        }
         response = self.client.post(
             reverse("datos_entrega"),
             {
@@ -235,7 +313,7 @@ class AutenticacionYSeguridadHUTests(TestCase):
         datos = self.client.session.get("datos_entrega_pedido")
         self.assertEqual(datos["modalidad_entrega"], "DESPACHO")
         self.assertEqual(datos["direccion"], "Av. Principal 1234")
-        self.assertEqual(datos["costo_despacho"], 2000)
+        self.assertEqual(datos["costo_despacho"], 3000)
 
     def test_hu06_hu08_bloquea_despacho_sin_direccion_y_marca_rojo(self):
         response = self.client.post(

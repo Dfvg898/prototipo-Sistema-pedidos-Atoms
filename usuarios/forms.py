@@ -2,6 +2,9 @@ from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.core.validators import RegexValidator
 from .models import Usuario, Repartidor
+from django.conf import settings
+from django.utils import timezone
+from .services.google_maps import validar_direccion_google
 
 
 class LoginPersonalForm(forms.Form):
@@ -116,7 +119,12 @@ class DatosEntregaCheckoutForm(forms.Form):
         (MODALIDAD_RETIRO, "Retiro en local"),
         (MODALIDAD_DESPACHO, "Despacho a domicilio"),
     ]
-    COSTO_DESPACHO_FIJO = 2000
+    COSTO_DESPACHO_FIJO = 3000
+    COSTO_DESPACHO_TARDIO = 3500
+
+    def __init__(self, *args, permitir_fuera_horario=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.permitir_fuera_horario = permitir_fuera_horario
 
     nombre_cliente = forms.CharField(
         max_length=100,
@@ -191,6 +199,12 @@ class DatosEntregaCheckoutForm(forms.Form):
         ),
     )
 
+    @classmethod
+    def costo_despacho_actual(cls):
+        hora = timezone.localtime(timezone.now()).time()
+        if hora.hour >= 22:
+            return cls.COSTO_DESPACHO_TARDIO
+        return cls.COSTO_DESPACHO_FIJO
     def clean_nombre_cliente(self):
         valor = self.cleaned_data.get("nombre_cliente", "").strip()
         if not valor:
@@ -209,15 +223,37 @@ class DatosEntregaCheckoutForm(forms.Form):
         direccion = (cleaned_data.get("direccion") or "").strip()
         referencia = (cleaned_data.get("referencia") or "").strip()
 
+        ahora = timezone.localtime(timezone.now())
+        horario_abierto = (ahora.time().hour >= 19 or ahora.time().hour < 2)
+        horario_bloqueado = not horario_abierto and not self.permitir_fuera_horario
+
+        if horario_bloqueado:
+            self.add_error(
+                None,
+                "El local está cerrado. Los pedidos se reciben entre las 19:00 y las 02:00."
+            )
+
         if modalidad == self.MODALIDAD_DESPACHO:
             if not direccion:
                 self.add_error(
-                    "direccion",
-                    "La dirección de entrega es obligatoria cuando eliges despacho a domicilio.",
-                )
-            cleaned_data["direccion"] = direccion
+                    "direccion", "La dirección de entrega es obligatoria cuando eliges despacho a domicilio.",)
+            elif not horario_bloqueado:
+                try:
+                    resultado = validar_direccion_google(direccion)
+                except (ValueError, RuntimeError) as error:
+                    self.add_error("direccion", str(error))
+                else:
+                    if not resultado["valida"]:
+                        self.add_error("direccion", "La dirección  no pudo validarse. Ingresa calle, número y ciudad.")
+                    else:
+                        direccion_normalizada = (resultado["direccion"] or direccion).strip()
+                        ciudad = getattr(settings, "DESPACHO_CIUDAD", "Arica")
+                        if ciudad and ciudad.lower() not in direccion_normalizada.lower():
+                            self.add_error("direccion", f"La dirección debe encontrarse en {ciudad}.")
+                        else:
+                            cleaned_data["direccion"] = direccion_normalizada    
             cleaned_data["referencia"] = referencia
-            cleaned_data["costo_despacho"] = self.COSTO_DESPACHO_FIJO
+            cleaned_data["costo_despacho"] = self.costo_despacho_actual()
         else:
             cleaned_data["direccion"] = ""
             cleaned_data["referencia"] = ""

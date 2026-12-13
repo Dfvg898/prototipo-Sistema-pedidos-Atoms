@@ -15,6 +15,7 @@ from .forms import (
     DatosEntregaCheckoutForm,
 )
 from .decorators import obtener_ip_cliente, rol_requerido
+from django.conf import settings
 
 MENSAJE_ERROR_GENERICO = "Credenciales incorrectas o cuenta temporalmente no disponible."
 EXPIRACION_SESION_CAJERO_SEG = 30 * 60
@@ -315,6 +316,9 @@ def alertas_pedidos_view(request):
 def datos_entrega_view(request):
     datos_guardados = request.session.get("datos_entrega_pedido", {})
     carrito = request.session.get("carrito", [])
+    puede_probar_fuera_horario = request.user.is_authenticated and (
+        request.user.is_superuser or request.user.rol == Usuario.Rol.DUENO
+    )
     subtotal = 0
 
     for item in carrito:
@@ -322,7 +326,10 @@ def datos_entrega_view(request):
     request.session["subtotal_carrito"] = subtotal
 
     if request.method == "POST":
-        form = DatosEntregaCheckoutForm(request.POST)
+        form = DatosEntregaCheckoutForm(
+            request.POST,
+            permitir_fuera_horario=puede_probar_fuera_horario,
+        )
         if form.is_valid():
             datos = form.cleaned_data
             costo_despacho = datos["costo_despacho"]
@@ -362,7 +369,10 @@ def datos_entrega_view(request):
         initial = datos_guardados if datos_guardados else {
             "modalidad_entrega": DatosEntregaCheckoutForm.MODALIDAD_RETIRO
         }
-        form = DatosEntregaCheckoutForm(initial=initial)
+        form = DatosEntregaCheckoutForm(
+            initial=initial,
+            permitir_fuera_horario=puede_probar_fuera_horario,
+        )
         modalidad_actual = initial.get(
             "modalidad_entrega", DatosEntregaCheckoutForm.MODALIDAD_RETIRO
         )
@@ -385,5 +395,8 @@ def datos_entrega_view(request):
             "total_estimado": total_estimado,
             "datos_guardados": request.session.get("datos_entrega_pedido"),
             "hay_carrito": bool(carrito),
+            "puede_probar_fuera_horario": puede_probar_fuera_horario,
+            "google_maps_browser_api_key": getattr(settings, "GOOGLE_MAPS_BROWSER_API_KEY", ""),
+
         },
     )

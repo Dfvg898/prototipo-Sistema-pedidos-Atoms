@@ -22,6 +22,21 @@
             <form method="post" action="{% url 'datos_entrega' %}" class="panel" novalidate>
                 {% csrf_token %}
 
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger" role="alert">
+                    {% for error in form.non_field_errors %}
+                    <p class="mb-0">{{ error }}</p>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                {% if puede_probar_fuera_horario %}
+                <div class="alert alert-info" role="status">
+                    Modo administrador: puedes probar el checkout fuera del horario de atención.
+                    La validación de dirección sigue activa.
+                </div>
+                {% endif %}
+
                 <h2>Información de contacto</h2>
                 <div class="mb-3">
                     <label for="nombre" class="form-label">Nombre completo <span class="text-danger">*</span></label>
@@ -189,4 +204,56 @@
         radioDomicilio.addEventListener("change", actualizarModalidad);
     })();
 </script>
+{% if google_maps_browser_api_key %}
+<script
+    src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_browser_api_key }}&loading=async&libraries=places&language=es&region=CL">
+</script>
+
+<script>
+    window.addEventListener("load", async function () {
+        if (!window.google || !google.maps || !google.maps.places) {
+            return;
+        }
+
+        const input = document.getElementById("direccion");
+
+        if (!input) {
+            return;
+        }
+
+        const autocomplete = new google.maps.places.Autocomplete(input, {
+            componentRestrictions: {
+                country: "cl",
+            },
+            fields: [
+                "address_components",
+                "formatted_address",
+                "geometry",
+                "place_id",
+            ],
+            types: ["address"],
+        });
+
+        autocomplete.addListener("place_changed", function () {
+            const place = autocomplete.getPlace();
+
+            if (!place.place_id || !place.formatted_address) {
+                input.setCustomValidity(
+                    "Selecciona una dirección de la lista de Google Maps."
+                );
+                return;
+            }
+
+            input.setCustomValidity("");
+            input.value = place.formatted_address;
+        });
+
+        input.addEventListener("input", function () {
+            input.setCustomValidity(
+                "Selecciona una dirección de la lista de Google Maps."
+            );
+        });
+    });
+</script>
+{% endif %}
 {% endblock %}
