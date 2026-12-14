@@ -8,6 +8,97 @@ from .views import (
 )
 
 
+class ProteccionDuenoAdminTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.dueno = Usuario.objects.create_superuser(correo="admin@example.test", nombre="Dueño")
+        cls.cajero = Usuario.objects.create_user(
+            correo="cajero@example.test", nombre="Cajero", rol=Usuario.Rol.CAJERO,
+        )
+
+    def setUp(self):
+        self.client.force_login(self.dueno)
+
+    def test_campos_criticos_propios_son_de_solo_lectura(self):
+        response = self.client.get(reverse("admin:usuarios_usuario_change", args=[self.dueno.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        formulario = response.context["adminform"]
+        for campo in ("activo", "rol", "is_staff", "is_superuser"):
+            with self.subTest(campo=campo):
+                self.assertIn(campo, formulario.readonly_fields)
+                self.assertNotIn(campo, formulario.form.fields)
+
+    def test_post_del_admin_ignora_cambios_en_campos_criticos_propios(self):
+        url = reverse("admin:usuarios_usuario_change", args=[self.dueno.pk])
+        response = self.client.post(url, {
+            "correo": self.dueno.correo,
+            "nombre": "Dueño actualizado",
+            "intentos_fallidos": 0,
+            "activo": "",
+            "rol": Usuario.Rol.CAJERO,
+            "is_staff": "",
+            "is_superuser": "",
+            "_save": "Guardar",
+        })
+
+        self.assertRedirects(response, reverse("admin:usuarios_usuario_changelist"))
+        self.dueno.refresh_from_db()
+        self.assertEqual(self.dueno.nombre, "Dueño actualizado")
+        self.assertEqual(self.dueno.rol, Usuario.Rol.DUENO)
+        self.assertTrue(self.dueno.activo)
+        self.assertTrue(self.dueno.is_staff)
+        self.assertTrue(self.dueno.is_superuser)
+
+    def test_admin_impide_eliminar_cuenta_propia(self):
+        url = reverse("admin:usuarios_usuario_delete", args=[self.dueno.pk])
+
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 403)
+        self.assertTrue(Usuario.objects.filter(pk=self.dueno.pk).exists())
+
+    def test_admin_desactiva_eliminacion_masiva(self):
+        url = reverse("admin:usuarios_usuario_changelist")
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.context["action_form"])
+        self.client.post(url, {
+            "action": "delete_selected",
+            "_selected_action": [self.dueno.pk, self.cajero.pk],
+            "post": "yes",
+        })
+        self.assertEqual(Usuario.objects.filter(pk__in=[self.dueno.pk, self.cajero.pk]).count(), 2)
+
+    def test_dueno_puede_editar_otra_cuenta_en_admin(self):
+        url = reverse("admin:usuarios_usuario_change", args=[self.cajero.pk])
+        response = self.client.post(url, {
+            "correo": self.cajero.correo,
+            "nombre": "Otra cuenta actualizada",
+            "intentos_fallidos": 0,
+            "rol": Usuario.Rol.DUENO,
+            "is_staff": "on",
+            "is_superuser": "on",
+            "_save": "Guardar",
+        })
+
+        self.assertRedirects(response, reverse("admin:usuarios_usuario_changelist"))
+        self.cajero.refresh_from_db()
+        self.assertEqual(self.cajero.nombre, "Otra cuenta actualizada")
+        self.assertEqual(self.cajero.rol, Usuario.Rol.DUENO)
+        self.assertFalse(self.cajero.activo)
+        self.assertTrue(self.cajero.is_staff)
+        self.assertTrue(self.cajero.is_superuser)
+
+    def test_vistas_de_negocio_conservan_proteccion_de_cuenta_propia(self):
+        for nombre_ruta in ("usuarios_personal_estado", "usuarios_personal_eliminar"):
+            with self.subTest(ruta=nombre_ruta):
+                response = self.client.post(reverse(nombre_ruta, args=[self.dueno.pk]))
+                self.assertRedirects(response, reverse("usuarios_personal"))
+                self.dueno.refresh_from_db()
+                self.assertTrue(self.dueno.activo)
+
+
 class AutenticacionYSeguridadHUTests(TestCase):
     def setUp(self):
         self.password = "ClaveSeguraAtoms2026!"

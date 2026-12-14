@@ -9,12 +9,18 @@ class UsuarioAdmin(BaseUserAdmin):
     list_filter = ("rol", "activo")
     search_fields = ("correo", "nombre")
     ordering = ("correo",)
+    actions = None
 
     def get_readonly_fields(self, request, obj=None):
         readonly_fields = super().get_readonly_fields(request, obj)
         if obj is not None and obj.pk == request.user.pk:
-            return (*readonly_fields, "activo")
+            return (*readonly_fields, "activo", "rol", "is_staff", "is_superuser")
         return readonly_fields
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and obj.pk == request.user.pk:
+            return False
+        return super().has_delete_permission(request, obj)
 
     fieldsets = (
         ("Credenciales", {"fields": ("correo", "password")}),
