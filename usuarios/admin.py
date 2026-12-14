@@ -10,6 +10,12 @@ class UsuarioAdmin(BaseUserAdmin):
     search_fields = ("correo", "nombre")
     ordering = ("correo",)
 
+    def get_readonly_fields(self, request, obj=None):
+        readonly_fields = super().get_readonly_fields(request, obj)
+        if obj is not None and obj.pk == request.user.pk:
+            return (*readonly_fields, "activo")
+        return readonly_fields
+
     fieldsets = (
         ("Credenciales", {"fields": ("correo", "password")}),
         ("Información Personal y Rol", {"fields": ("nombre", "rol", "repartidor")}),
