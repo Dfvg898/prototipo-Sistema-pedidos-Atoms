@@ -219,29 +219,58 @@ def seleccionar_pago(request, pedido_id):
 @rol_requerido(Usuario.Rol.DUENO, Usuario.Rol.CAJERO)
 @require_POST
 @transaction.atomic
-def confirmar_pago_trans(request, pago_id):
+def confirmar_pago(request, pago_id):
     pago = get_object_or_404(Pago.objects.select_for_update(), pk=pago_id)
+    pedido = get_object_or_404(Pedido.objects.select_for_update(), pk=pago_id)
 
-    if pago.medio_pago == 'TRAN' and pago.estado == 'VERI':
-        pago.estado = 'PAGA'
-        pago.fecha_registro = timezone.now()
-        pago.verificado_por = request.user
+    if pedido.estado == 'CANC':
+        messages.error(request, "No se puede confirmar el pago de un pedido cancelado.")
+        return redirect('historial_pedidos')
+    
+    if pedido.estado == 'PAGA':
+        messages.error(request, "El pago ya está confirmado.")
+        return redirect('historial_pedidos')
+    
+    if pedido.estado not in ('PEND', 'VERI'):
+        messages.error(request, "Este pago no se puede confirmar.")
+        return redirect('historial_pedidos')
 
-        pago.save()
-        registrar_aviso_whatsapp(pago.pedido, AvisoWhatsApp.Evento.CONFIRMACION)
+    detalles = list(pedido.detalle.all())
+    cantidades = {}
 
-        messages.success(
-            request,
-            'La transferencia fue confirmada correctamente'
-        )
-    else:
-        messages.error(
-            request,
-            'Este pago no está pendiente de verificación'
-        )
+    for detalle in detalles:
+        cantidades[detalle.producto_id] = (cantidades.get(detalle.producto_id, 0) + detalle.cantidad)
+    
+    productos = {}
 
+    for producto_id, cantidad in sorted(cantidades.items()):
+        producto = get_object_or_404(Producto.objects.select_for_update().select_related('categoria'), pk=producto_id)
+
+        if not producto.activo or not producto.categoria.activa:
+            messages.error(request, f"El producto {producto.nombre} ya no esta disponible.")
+            return redirect('historial_pedidos')
+        if producto.stock < cantidad:
+            messages.error(request, f"No hay stock suficiente de {producto.nombre}.")
+            return redirect('historial_pedidos')
+        productos[producto_id] = producto
+
+    for producto_id, cantidad in cantidades.items():
+        producto = productos[producto_id]
+        producto.stock -= cantidad
+        producto.save(update_fields=['stock'])
+
+    pago.estado = 'PAGA'
+    pago.fecha_registro = timezone.now()
+    pago.verificado_por = request.user
+    pago.save(update_fields=['estado', 'fecha_registro', 'verificado_por'])
+
+    pedido.stock_descontado = True
+    pedido.save(update_fields=['stock_descontado'])
+
+    BitacoraEvento.objects.create(usuario=request.user, id_pedido=pedido.pk, tipo=BitacoraEvento.TipoEvento.CONFIRMACION_PAGO,
+                                  descripcion=(f"Pago de {pago.get_medio_pago_display()} confirmado" f"para el pedido {pedido.folio}."), ip_origen=obtener_ip_cliente(request),)
+    messages.success(request, "El pago fue confirmado correctamente.")
     return redirect('historial_pedidos')
-
 
 #listar pedidos delivery
 @rol_requerido(Usuario.Rol.DUENO, Usuario.Rol.CAJERO, Usuario.Rol.REPARTIDOR)
