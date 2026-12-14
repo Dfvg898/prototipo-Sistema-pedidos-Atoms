@@ -11,6 +11,8 @@ urlpatterns = [
     path('delivery/asignar/<int:pedido_id>/', views.asignar_repartidor, name='asignar_repartidor'),
     path('notificaciones/', views.notificaciones_pedidos, name='notificaciones_pedidos'),
     path('crear/', views.crear_pedido, name='crear_pedido'),
+    path('pago/confirmar-general/<int:pago_id>/', views.confirmar_pago, name='confirmar_pago'),
+    path('pago/rechazar/<int:pago_id>/', views.rechazar_pago, name='rechazar_pago'),
     # Carrito
     path('carrito/ver/', views.ver_carrito, name='ver_carrito'),
     path('carrito/agregar/<int:producto_id>/', views.agregar_carrito, name='agregar_carrito'),

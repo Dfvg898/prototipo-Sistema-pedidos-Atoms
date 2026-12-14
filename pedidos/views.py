@@ -398,7 +398,7 @@ def notificaciones_pedidos(request):
 
 @require_POST
 def agregar_carrito(request, producto_id):
-    producto = get_object_or_404(Producto, pk=producto_id, activo=True)
+    producto = get_object_or_404(Producto, pk=producto_id, activo=True, categoria__activa=True)
     try:
         cantidad = int(request.POST.get('cantidad', '1'))
         opcion_ids = sorted({int(valor) for valor in request.POST.getlist('opciones')})
@@ -407,19 +407,36 @@ def agregar_carrito(request, producto_id):
         return redirect('lista')
     nota = request.POST.get('nota', '').strip()
     opciones = list(producto.opciones_activas.filter(pk__in=opcion_ids).order_by('pk'))
-    if not 1 <= cantidad <= 20 or len(nota) > 200 or len(opciones) != len(opcion_ids):
+    if (not 1 <= cantidad <= 20 or len(nota) > 200 or len(opciones) != len(opcion_ids)):
         messages.error(request, 'Revisa la cantidad, la nota y las opciones seleccionadas.')
         return redirect('lista')
 
-    precio = producto.precio_base + sum(opcion.precio_extra for opcion in opciones)
-    personalizacion = ', '.join(filter(None, [*[opcion.nombre for opcion in opciones], nota]))
     carrito = request.session.get('carrito', [])
+
+    stock_existente = sum(item['cantidad']
+                          for item in carrito
+                          if item['producto_id'] == producto.pk)
+    if producto.stock <= 0:
+        messages.error(request, "Este producto no tiene stock disponible")
+        return redirect('lista')
+    if stock_existente + cantidad > producto.stock:
+        disponible = max(producto.stock - stock_existente, 0)
+        messages.error(request, f"Solo hay {disponible} unidades disponibles")
+        return redirect('lista')
+    
+    precio = (producto.precio_base + sum(opcion.precio_extra for opcion in opciones))
+    personalizacion = ', '.join(filter( None, [*[opcion.nombre for opcion in opciones], nota,],))
+
     for item in carrito:
-        if (item['producto_id'], item.get('opciones', []), item.get('nota', ''), item['precio_unitario']) == (
-            producto.pk, opcion_ids, nota, precio,
-        ):
+        coincide = (item['producto_id'], item.get('opciones', []), item.get('nota', ''), item['precio_unitario']) == (
+            producto.pk, opcion_ids, nota, precio,)
+
+        if coincide:
             if item['cantidad'] + cantidad > 20:
                 messages.error(request, 'El máximo es de 20 unidades por línea.')
+                return redirect('ver_carrito')
+            if item['cantidad'] + cantidad > producto.stock:
+                messages.error(request, "No hay stock para esta cantidad")
                 return redirect('ver_carrito')
             item['cantidad'] += cantidad
             item['subtotal'] = item['cantidad'] * precio
@@ -555,14 +572,26 @@ def ver_carrito(request):
 @require_POST
 def incrementar_item(request, item_id):
     carrito = request.session.get('carrito', [])
-    if 0 <= item_id < len(carrito):
-        item = carrito[item_id]
-        if item['cantidad'] < MAXIMO_POR_LINEA:
-            item['cantidad'] += 1
-            item['subtotal'] = item['cantidad'] * item['precio_unitario']
-            _guardar_carrito(request, carrito)
-        else:
-            messages.warning(request, f'El máximo es de {MAXIMO_POR_LINEA} unidades por línea.')
+    if not 0 <= item_id < len(carrito):
+        return _volver(request)
+    item = carrito[item_id]
+    if item['cantidad'] >= MAXIMO_POR_LINEA:
+        messages.warning(request, f"El máximo es de {MAXIMO_POR_LINEA} unidade por línea")
+        return _volver(request)
+    producto = Producto.objects.filter(pk=item['producto_id'], activo=True, categoria__activa=True).first()
+
+    if producto is None:
+        messages.error(request, "El producto ya no está disponible")
+        return _volver(request)
+    stock_en_carrito = sum(linea['cantidad'] for linea in carrito
+                           if linea['producto_id'] == producto.pk)
+    if stock_en_carrito >= producto.stock:
+        messages.error(request, "No hay stock suficiente")
+        return _volver(request)
+    
+    item['cantidad'] += 1
+    item['subtotal'] = (item['cantidad'] * item['precio_unitario'])
+    _guardar_carrito(request, carrito)
     return _volver(request)
 
 
