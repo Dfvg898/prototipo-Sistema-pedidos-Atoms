@@ -49,6 +49,11 @@ def cambiar_estado(request, pedido_id):
     estado_anterior = pedido.estado
     #se busca pedido
     nuevo_estado = request.POST.get('estado')
+    #se valida el estado
+    estados_validos ={estado[0] for estado in Pedido.ESTADOS}
+    if nuevo_estado not in estados_validos:
+        messages.error(request, "El estado seleccionado no es valido")
+        return redirect("ver_pedidos")
     #se comprueba que exista
     if nuevo_estado == 'CANC':
         if pedido.estado in ("ENTR", "ECAM"):
@@ -60,30 +65,41 @@ def cambiar_estado(request, pedido_id):
             messages.error(request, "El motivo de cancelación es obligatorio.")
             return redirect('ver_pedidos')
 
+        try:
+            pago = pedido.pago
+        except Pago.DoesNotExist:
+            pago = None
+
         pedido.estado = 'CANC'
         pedido.motivo_cancelacion = motivo
         pedido.fecha_cancelacion = timezone.now()
         pedido.cancelado_por = request.user
+        pedido.save(update_fields=['estado', 'motivo_cancelacion', 'fecha_cancelacion', 'cancelado_por'])
 
-        if (hasattr(pedido, 'pago') and pedido.pago.estado == 'PAGA'):
-            pedido.pago.estado = 'DEVU'
-            pedido.pago.fecha_devolucion = timezone.now()
-            pedido.pago.devuelto_por = request.user
-            pedido.pago.save(update_fields=['estado', 'fecha_devolucion', 'devuelto_por'])
-        elif (hasattr(pedido, 'pago') and pedido.pago.estado == 'VERI'):
-            pedido.pago.estado = 'RECH'
-            pedido.pago.save(update_fields=['estado'])
+        if pago and pago.estado == 'PAGA':
+            pago.estado = 'DEVU'
+            pago.fecha_devolucion = timezone.now()
+            pago.devuelto_por = request.user
+            pago.save(update_fields=['estado', 'fecha_devolucion', 'devuelto_por'])
+
+        if pago and pago.estado == 'VERY':
+            pago.estado = 'RECH'
+            pago.save(update_fields=['estado'])
+
         if pedido.stock_descontado:
-            for detalle in pedido.detalle.select_related('producto'):
+            detalles = pedido.detalle.select_related('producto')
+
+            for detalle in detalles:
                 detalle.producto.stock += detalle.cantidad
                 detalle.producto.save(update_fields=['stock'])
-            pedido.stock_descontado = False
 
-        pedido.save(update_fields=['estado', 'motivo_cancelacion', 'cancelado_por', 'stock_descontado'])
-        BitacoraEvento.objects.create(usuario=request.user, id_pedido=pedido.pk, tipo=BitacoraEvento.TipoEvento.CAMBIO_ESTADO_PEDIDO, descripcion=(f'pedido {pedido.folio}: cancelado desde' f'{estado_anterior}. Motivo: {motivo}'), ip_origen=obtener_ip_cliente(request))
-        messages.success(request, 'El pedido fue cancelado correctamente') 
-        return redirect('ver_pedidos')
-
+        BitacoraEvento.objects.create(usuario=request.user, id_pedido=pedido.pk, tipo=BitacoraEvento.TipoEvento.CAMBIO_ESTADO_PEDIDO,
+                                      descripcion =(f"Pedido {pedido.folio}: cancelado desde"
+                                                    f"{pedido.get_estado_display()}."
+                                                    f"Motivo: {motivo}"), ip_origen=obtener_ip_cliente(request))
+        messages.success(request, "El pedido fue cancelado correctamente")
+        return redirect("ver_pedidos")
+    
     transiciones = {
         'RECI': {'PREP'},
         'PREP': {'LIST'},
@@ -98,25 +114,22 @@ def cambiar_estado(request, pedido_id):
         if pedido.modalidad_entrega != 'DESP':
             messages.error(request, "Solo los pedidos de despacho pueden pasar a En camino.")
             return redirect('ver_pedidos')
-    if nuevo_estado == 'ENTR':
-        if pedido.modalidad_entrega == 'DESP' and estado_anterior != 'ECAM':
-            messages.error(request, "El despacho debe pasar por En camino")
-            return redirect('ver_pedidos')
-        
-        if pedido.modalidad_entrega == 'LOCA' and estado_anterior != 'LIST':
-            messages.error(request, "El pedido de retiro debe estar listo")
+    if nuevo_estado in ('ECAM', 'ENTR'):
+        try:
+            pago = pedido.pago
+        except Pago.DoesNotExist:
+            pago = None
+
+        if pago is None:
+            messages.error(request, "El pedido no tiene un medio de pago registrado")
             return redirect('ver_pedidos')
 
-    if hasattr(pedido, 'pago'):
-        if pedido.pago.estado != 'PAGA':
-            messages.error(request, "El pedido debe estar pagado antes de continuar")
+        if pago.estado != 'PAGA':
+            messages.error(request, "El pedido debe tener el pago confirmado antes de entregarse")
             return redirect('ver_pedidos')
-    else:
-        messages.error(request, "El pedido no tiene un medio de pago registrado.")
-        return redirect('ver_pedidos')
     pedido.estado = nuevo_estado
     pedido.save(update_fields=['estado'])
-
+    
     if nuevo_estado == 'LIST' and estado_anterior != 'LIST':
         registrar_aviso_whatsapp(pedido, AvisoWhatsApp.Evento.LISTO, estado_anterior=estado_anterior)
     BitacoraEvento.objects.create(usuario=request.user, id_pedido=pedido.pk, tipo=BitacoraEvento.TipoEvento.CAMBIO_ESTADO_PEDIDO, descripcion=(f'Pedido {pedido.folio}: cambio de estado' f'{estado_anterior} -> {nuevo_estado}'), ip_origen=obtener_ip_cliente(request))
@@ -188,32 +201,28 @@ def seleccionar_pago(request, pedido_id):
         #validamos el medio de pago
         medios_validos = [medio[0] for medio in Pago.MEDIOS_PAGO]
         #se queda en pendiente la trasferencia para su verificacion
-        if medio_pago in medios_validos:
-            if medio_pago == 'TRAN':
-                estado_pago = 'VERI'
-            else:
-                estado_pago = 'PEND'
+        if medio_pago not in medios_validos:
+            messages.error(request, "Selecciona un medio de pago válido")
+            return render(request, 'pedidos/pagos.html', {'pedido': pedido, 'pago': pago, 'medio_pago': Pago.MEDIOS_PAGO})
+        referencia = request.POST.get('referencia_transferencia', '').strip()
 
-            pago, creado = Pago.objects.update_or_create(
+        if medio_pago == 'TRAN' and not referencia:
+            messages.error(request, "Debes ingresar la referencia de la transferencia")
+            return render(request, 'pedidos/pagos.html', {'pedido': pedido, 'pago': pago, 'medio_pago': Pago.MEDIOS_PAGO})
+        estado_pago =('VERI' if medio_pago == 'TRAN' else 'PEND')
+        pago, creado = Pago.objects.update_or_create(
                 pedido=pedido,
                 defaults={
                     'medio_pago':medio_pago,
-                    'estado':estado_pago,
+                    'estado': estado_pago,
                     'monto':pedido.total,
-                    'referencia_transferencia':request.POST.get(
-                        'referencia_transferencia', '').strip()
-                })
-            if medio_pago == 'EFEC':
-                registrar_aviso_whatsapp(pedido, AvisoWhatsApp.Evento.CONFIRMACION)
-            messages.success(request, 'El medio de pago fue registrado correctamente')
-            return redirect('seleccionar_pago',pedido_id=pedido.id)
-        else:
-            messages.error(request, 'Selecciona un medio de pago válido')
+                    'referencia_transferencia':referencia})
+        messages.success(request, "El medio de pago fue registrado, Queda pendiente de confirmación")
+        return redirect('seleccionar_pago', pedido_id=pedido_id)
     return render(request, 'pedidos/pagos.html',{
-        'pedido':pedido,
-        'pago':pago,
-        'medios_pago':Pago.MEDIOS_PAGO,
-    })
+            'pedido':pedido,
+            'pago':pago,
+            'medios_pago':Pago.MEDIOS_PAGO,})
 
 #confirmar pago por transferencia
 @rol_requerido(Usuario.Rol.DUENO, Usuario.Rol.CAJERO)
@@ -221,17 +230,17 @@ def seleccionar_pago(request, pedido_id):
 @transaction.atomic
 def confirmar_pago(request, pago_id):
     pago = get_object_or_404(Pago.objects.select_for_update(), pk=pago_id)
-    pedido = get_object_or_404(Pedido.objects.select_for_update(), pk=pago_id)
+    pedido = get_object_or_404(Pedido.objects.select_for_update(), pk=pago.pedido_id)
 
     if pedido.estado == 'CANC':
         messages.error(request, "No se puede confirmar el pago de un pedido cancelado.")
         return redirect('historial_pedidos')
     
-    if pedido.estado == 'PAGA':
+    if pago.estado == 'PAGA':
         messages.error(request, "El pago ya está confirmado.")
         return redirect('historial_pedidos')
     
-    if pedido.estado not in ('PEND', 'VERI'):
+    if pago.estado not in ('PEND', 'VERI'):
         messages.error(request, "Este pago no se puede confirmar.")
         return redirect('historial_pedidos')
 
@@ -271,6 +280,28 @@ def confirmar_pago(request, pago_id):
                                   descripcion=(f"Pago de {pago.get_medio_pago_display()} confirmado" f"para el pedido {pedido.folio}."), ip_origen=obtener_ip_cliente(request),)
     messages.success(request, "El pago fue confirmado correctamente.")
     return redirect('historial_pedidos')
+
+#rechazar pago por transferencia
+@rol_requerido(Usuario.Rol.DUENO, Usuario.Rol.CAJERO)
+@require_POST
+@transaction.atomic
+def rechazar_pago(request, pago_id):
+    pago = get_object_or_404(Pago.objects.select_for_update(), pk=pago_id)
+
+    if pago.medio_pago != 'TRAN' or pago.estado != 'VERI':
+        messages.error(request, "Solo puede rechazarse una transferencia pendiente")
+        return redirect('historial_pedidos')
+
+    pago.estado = 'RECH'
+    pago.fecha_registro = timezone.now()
+    pago.verificado_por = request.user
+    pago.save(update_fields=['estado', 'fecha_registro', 'verificado_por'])
+
+    BitacoraEvento.objects.create(usuario=request.user, id_pedido=pago.pedido_id, tipo=BitacoraEvento.TipoEvento.CONFIRMACION_PAGO,
+                                  descripcion=(f"Transferencia rechazada para el pedido {pago.pedido.folio} por {request.user.nombre}"), ip_origen=obtener_ip_cliente(request),)
+    messages.success(request, "La transferencia fue rechazada.")
+    return redirect('historial_pedidos')
+                                  
 
 #listar pedidos delivery
 @rol_requerido(Usuario.Rol.DUENO, Usuario.Rol.CAJERO, Usuario.Rol.REPARTIDOR)

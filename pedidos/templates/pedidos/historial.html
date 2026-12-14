@@ -78,7 +78,7 @@
                         </td>
                         <td>
                             {% if pedido.pago.medio_pago == 'TRAN' and pedido.pago.estado == 'VERI' %}
-                            <form method="POST" action="{% url 'confirmar_pago_trans' pedido.pago.id %}" class="m-0">
+                            <form method="POST" action="{% url 'confirmar_pago' pedido.pago.id %}" class="m-0">
                                 {% csrf_token %}
                                 <button type="submit" class="btn btn-outline-secondary btn-sm text-nowrap">
                                     <i class="bi bi-check2-circle me-1"></i>Confirmar transferencia
