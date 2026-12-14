@@ -10,6 +10,7 @@ from usuarios.notificaciones import registrar_aviso_whatsapp
 from catalogo.models import Producto, OpcionPersonalizacion
 from django.db import transaction
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.core.exceptions import ValidationError
 # Create your views here.
 
 #Listar Pedidos
@@ -460,80 +461,195 @@ def crear_pedido(request):
     if not datos or not carrito:
         messages.error(
             request,
-            'No hay datos de entrega o productos para crear el pedido.'
+            'No hay datos de entrega o productos para crear el pedido.',
         )
         return redirect('lista')
 
-    subtotal = 0
-    productos_validos = []
+    try:
+        with transaction.atomic():
+            modalidad_sesion = datos.get('modalidad_entrega')
 
-    for item in carrito:
-        producto = Producto.objects.filter(
-            pk=item.get('producto_id'),
-            activo=True
-        ).first()
+            if modalidad_sesion == 'DESPACHO':
+                modalidad = 'DESP'
+            elif modalidad_sesion == 'RETIRO':
+                modalidad = 'LOCA'
+            else:
+                raise ValidationError(
+                    'La modalidad de entrega no es válida.'
+                )
 
-        if producto is None:
-            messages.error(
-                request,
-                'Uno de los productos del carrito ya no está disponible.'
+            nombre_cliente = (datos.get('nombre_cliente') or '').strip()
+            telefono = (datos.get('telefono') or '').strip()
+
+            if not nombre_cliente or not telefono:
+                raise ValidationError(
+                    'Debes ingresar el nombre y teléfono del cliente.'
+                )
+
+            if modalidad == 'DESP':
+                direccion = (datos.get('direccion') or '').strip()
+
+                if not direccion:
+                    raise ValidationError(
+                        'La dirección es obligatoria para el despacho.'
+                    )
+
+                try:
+                    costo_despacho = int(datos.get('costo_despacho', 0))
+                except (TypeError, ValueError):
+                    raise ValidationError(
+                        'El costo de despacho no es válido.'
+                    )
+
+                if costo_despacho < 0:
+                    raise ValidationError(
+                        'El costo de despacho no puede ser negativo.'
+                    )
+            else:
+                direccion = ''
+                costo_despacho = 0
+
+            subtotal = 0
+            productos_validos = []
+            cantidades_por_producto = {}
+
+            for item in carrito:
+                try:
+                    producto_id = int(item['producto_id'])
+                    cantidad = int(item.get('cantidad', 1))
+                    opcion_ids = {
+                        int(opcion_id)
+                        for opcion_id in item.get('opciones', [])
+                    }
+                except (KeyError, TypeError, ValueError):
+                    raise ValidationError(
+                        'Hay un producto con información inválida en el carrito.'
+                    )
+
+                if cantidad < 1:
+                    raise ValidationError(
+                        'La cantidad de un producto no es válida.'
+                    )
+
+                producto = (
+                    Producto.objects
+                    .select_for_update()
+                    .select_related('categoria')
+                    .filter(
+                        pk=producto_id,
+                        activo=True,
+                        categoria__activa=True,
+                    )
+                    .first()
+                )
+
+                if producto is None:
+                    raise ValidationError(
+                        'Uno de los productos ya no está disponible.'
+                    )
+
+                opciones = list(
+                    producto.opciones_activas
+                    .filter(pk__in=opcion_ids)
+                    .order_by('pk')
+                )
+
+                if len(opciones) != len(opcion_ids):
+                    raise ValidationError(
+                        'Una opción seleccionada ya no está disponible.'
+                    )
+
+                nota = (item.get('nota') or '').strip()
+
+                if len(nota) > 200:
+                    raise ValidationError(
+                        'La nota de un producto supera el máximo permitido.'
+                    )
+
+                precio_actual = producto.precio_base + sum(
+                    opcion.precio_extra
+                    for opcion in opciones
+                )
+
+                personalizacion = ', '.join(
+                    filter(
+                        None,
+                        [
+                            *(opcion.nombre for opcion in opciones),
+                            nota,
+                        ],
+                    )
+                )
+
+                subtotal += precio_actual * cantidad
+
+                productos_validos.append(
+                    (
+                        producto,
+                        cantidad,
+                        precio_actual,
+                        personalizacion,
+                    )
+                )
+
+                cantidades_por_producto[producto.pk] = (
+                    cantidades_por_producto.get(producto.pk, 0)
+                    + cantidad
+                )
+
+            for producto_id, cantidad_total in cantidades_por_producto.items():
+                producto = Producto.objects.get(pk=producto_id)
+
+                if producto.stock < cantidad_total:
+                    raise ValidationError(
+                        f'No hay stock suficiente de {producto.nombre}.'
+                    )
+
+            total = subtotal + costo_despacho
+
+            cliente = Cliente.objects.create(
+                nombre=nombre_cliente,
+                telefono=telefono,
+                correo='',
             )
-            return redirect('lista')
 
-        cantidad = int(item.get('cantidad', 1))
-        precio = int(item.get('precio_unitario', producto.precio_base))
-
-        if cantidad < 1 or precio < 0:
-            messages.error(request, 'Hay un producto con datos inválidos.')
-            return redirect('lista')
-
-        subtotal += precio * cantidad
-        productos_validos.append((item, producto, cantidad, precio))
-
-    costo_despacho = int(datos.get('costo_despacho', 0))
-    total = subtotal + costo_despacho
-
-    if datos.get('modalidad_entrega') == 'DESPACHO':
-        modalidad = 'DESP'
-    else:
-        modalidad = 'LOCA'
-
-    with transaction.atomic():
-        cliente = Cliente.objects.create(
-            nombre=datos.get('nombre_cliente', ''),
-            telefono=datos.get('telefono', ''),
-            correo=''
-        )
-
-        pedido = Pedido.objects.create(
-            cliente=cliente,
-            origen='WEB',
-            modalidad_entrega=modalidad,
-            direccion_entrega=datos.get('direccion', ''),
-            referencia=datos.get('referencia', ''),
-            observaciones=datos.get('observaciones', ''),
-            costo_despacho=costo_despacho,
-            total=total
-        )
-
-        for item, producto, cantidad, precio in productos_validos:
-            DetallePedido.objects.create(
-                pedido=pedido,
-                producto=producto,
-                nombre_producto=item.get('nombre_producto', producto.nombre),
-                precio_unitario=precio,
-                cantidad=cantidad,
-                personalizacion=item.get('personalizacion', '')
+            pedido = Pedido.objects.create(
+                cliente=cliente,
+                origen='WEB',
+                modalidad_entrega=modalidad,
+                direccion_entrega=direccion,
+                referencia=datos.get('referencia', ''),
+                observaciones=datos.get('observaciones', ''),
+                costo_despacho=costo_despacho,
+                total=total,
             )
 
-    request.session['pedidos_checkout'] = [*request.session.get('pedidos_checkout', []), pedido.pk][-20:]
+            for producto, cantidad, precio, personalizacion in productos_validos:
+                DetallePedido.objects.create(
+                    pedido=pedido,
+                    producto=producto,
+                    nombre_producto=producto.nombre,
+                    precio_unitario=precio,
+                    cantidad=cantidad,
+                    personalizacion=personalizacion,
+                )
+
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+        return redirect('ver_carrito')
+
+    request.session['pedidos_checkout'] = [
+        *request.session.get('pedidos_checkout', []),
+        pedido.pk,
+    ][-20:]
+
     request.session['carrito'] = []
     request.session.pop('cantidad_carrito', None)
     request.session.pop('datos_entrega_pedido', None)
     request.session.pop('subtotal_carrito', None)
 
     messages.success(request, 'Tu pedido fue creado correctamente.')
-    return redirect('seleccionar_pago', pedido_id=pedido.id)
+    return redirect('seleccionar_pago', pedido_id=pedido.pk)
 
 # ---------- Carrito (guardado en la sesión) ----------
 # Cada línea del carrito es un diccionario dentro de request.session['carrito'].
