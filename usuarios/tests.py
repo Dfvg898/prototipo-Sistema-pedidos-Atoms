@@ -109,6 +109,41 @@ class AutenticacionYSeguridadHUTests(TestCase):
         res_bitacora = self.client.get(reverse("usuarios_bitacora"))
         self.assertEqual(res_bitacora.status_code, 200)
 
+    def test_dueno_no_puede_eliminar_perfil_vinculado(self):
+        self.client.force_login(self.dueno)
+        url = reverse("usuarios_repartidores_eliminar", args=[self.repartidor_perfil.pk])
+
+        response = self.client.post(url, follow=True)
+
+        self.assertRedirects(response, reverse("usuarios_repartidores"))
+        self.assertContains(response, "No se puede eliminar un perfil vinculado a una cuenta")
+        self.assertNotContains(response, url)
+        self.assertTrue(Repartidor.objects.filter(pk=self.repartidor_perfil.pk).exists())
+        self.repartidor.refresh_from_db()
+        self.assertEqual(self.repartidor.repartidor_id, self.repartidor_perfil.pk)
+
+    def test_dueno_puede_eliminar_perfil_sin_cuenta(self):
+        self.client.force_login(self.dueno)
+        perfil = Repartidor.objects.create(nombre_repartidor="Reparto externo")
+        url = reverse("usuarios_repartidores_eliminar", args=[perfil.pk])
+        self.assertContains(self.client.get(reverse("usuarios_repartidores")), url)
+
+        response = self.client.post(url, follow=True)
+
+        self.assertRedirects(response, reverse("usuarios_repartidores"))
+        self.assertContains(response, "Reparto externo")
+        self.assertFalse(Repartidor.objects.filter(pk=perfil.pk).exists())
+
+    def test_eliminar_perfil_exige_dueno_y_post(self):
+        perfil = Repartidor.objects.create(nombre_repartidor="Reparto externo")
+        url = reverse("usuarios_repartidores_eliminar", args=[perfil.pk])
+
+        self.client.force_login(self.cajero)
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.client.force_login(self.dueno)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertTrue(Repartidor.objects.filter(pk=perfil.pk).exists())
+
     def test_hu05_hu07_hu08_hu27_datos_entrega_retiro_sin_direccion(self):
         response = self.client.post(
             reverse("datos_entrega"),

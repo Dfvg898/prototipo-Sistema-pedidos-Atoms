@@ -77,7 +77,7 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
     )
     repartidor = models.OneToOneField(
         Repartidor,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="cuenta_usuario",

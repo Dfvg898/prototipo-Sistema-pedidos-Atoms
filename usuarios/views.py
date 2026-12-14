@@ -1,6 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth import login, logout
+from django.db.models.deletion import ProtectedError
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from .models import Usuario, Repartidor, BitacoraEvento
@@ -272,10 +273,14 @@ def repartidores_toggle_view(request, pk):
 def repartidores_delete_view(request, pk):
     repartidor = get_object_or_404(Repartidor, pk=pk)
     nombre = repartidor.nombre_repartidor
-    cuenta = getattr(repartidor, "cuenta_usuario", None)
-    if cuenta and cuenta.pk != request.user.pk:
-        cuenta.delete()
-    repartidor.delete()
+    try:
+        repartidor.delete()
+    except ProtectedError:
+        messages.error(
+            request,
+            "No se puede eliminar un perfil vinculado a una cuenta o protegido por su historial.",
+        )
+        return redirect("usuarios_repartidores")
     messages.success(request, f"El repartidor '{nombre}' fue eliminado.")
     return redirect("usuarios_repartidores")
 

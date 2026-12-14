@@ -53,10 +53,14 @@
                                         {% if r.activo %}Desactivar{% else %}Activar{% endif %}
                                     </button>
                                 </form>
+                                {% if r.cuenta_usuario %}
+                                <span class="align-self-center text-secondary small">No se puede eliminar: tiene una cuenta vinculada.</span>
+                                {% else %}
                                 <button type="button" class="btn btn-outline-danger btn-sm"
                                         data-bs-toggle="modal" data-bs-target="#eliminarRepartidor{{ r.pk }}">
                                     <i class="bi bi-trash"></i> Eliminar
                                 </button>
+                                {% endif %}
                             </div>
                         </td>
                     </tr>
@@ -74,6 +78,7 @@
 
 {% block overlays %}
 {% for r in repartidores %}
+{% if not r.cuenta_usuario %}
 <div class="modal fade" id="eliminarRepartidor{{ r.pk }}" tabindex="-1" aria-labelledby="tituloEliminarRepartidor{{ r.pk }}" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -83,9 +88,6 @@
             </div>
             <div class="modal-body">
                 ¿Seguro que quieres eliminar al repartidor <strong>{{ r.nombre_repartidor }}</strong>?
-                {% if r.cuenta_usuario %}
-                <br><span class="text-secondary small">También se eliminará su cuenta de usuario asociada ({{ r.cuenta_usuario.correo }}).</span>
-                {% endif %}
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
@@ -97,5 +99,6 @@
         </div>
     </div>
 </div>
+{% endif %}
 {% endfor %}
 {% endblock %}
