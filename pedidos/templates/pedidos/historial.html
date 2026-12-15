@@ -103,10 +103,25 @@
                             </form>
 
                             {% elif pedido.pago.estado == 'PAGA' %}
-                            <span class="estado-pago pagado">Pagado</span>
+                                <span class="estado-pago pagado">Pagado</span>
+
+                                {% if pedido.estado == 'CANC' %}
+                                <form method="POST"
+                                    action="{% url 'registrar_devolucion' pedido.pago.id %}"
+                                    class="mt-1">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-warning btn-sm">
+                                        Registrar devolución realizada
+                                    </button>
+                                </form>
+                                {% endif %}
 
                             {% elif pedido.pago.estado == 'DEVU' %}
-                            <span class="estado-pago rechazado">Pagado — devuelto</span>
+                                <span class="estado-pago rechazado">
+                                    Devuelto{% if pedido.pago.fecha_devolucion %}
+                                    el {{ pedido.pago.fecha_devolucion|date:"d/m/Y H:i" }}
+                                    {% endif %}
+                                </span>
 
                             {% elif pedido.pago.estado == 'RECH' %}
                             <span class="estado-pago rechazado">Rechazado</span>

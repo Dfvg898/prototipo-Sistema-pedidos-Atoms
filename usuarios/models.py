@@ -39,6 +39,11 @@ class UsuarioManager(BaseUserManager):
     def create_user(self, correo, nombre, password=None, **extra_fields):
         if not correo:
             raise ValueError("El correo electrónico es obligatorio.")
+        rol = extra_fields.get('rol', Usuario.Rol.CAJERO)
+        perfil_repartidor = (extra_fields.get('repartidor') or extra_fields.get('repartidor_id'))
+
+        if rol == Usuario.Rol.REPARTIDOR and not perfil_repartidor:
+            raise ValueError('Una cuenta de repartidor debe estar vinculada a un perfil de repartidor.')
 
         correo = self.normalize_email(correo).lower()
         usuario = self.model(correo=correo, nombre=nombre, **extra_fields)
@@ -126,8 +131,11 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
 
     def clean(self):
         super().clean()
+        if self.rol == self.Rol.REPARTIDOR and not self.repartidor_id:
+            raise ValidationError({'repartidor': 'Una cuenta de repartidor debe estar vinculada a un perfil.'})
+
         if self.repartidor_id and self.rol != self.Rol.REPARTIDOR:
-            raise ValidationError({"repartidor": "Solo una cuenta con rol repartidor puede vincularse a un perfil."})
+            raise ValidationError({'repartidor': 'Solo una cuenta con rol repartidor puede vincularse a un perfil.'})
 
     def esta_bloqueado(self) -> bool:
         if self.bloqueado_hasta:

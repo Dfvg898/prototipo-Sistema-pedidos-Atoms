@@ -357,7 +357,7 @@ def datos_entrega_view(request):
                 "modalidad_entrega", DatosEntregaCheckoutForm.MODALIDAD_RETIRO
             )
             costo_despacho = (
-                DatosEntregaCheckoutForm.COSTO_DESPACHO_FIJO
+                DatosEntregaCheckoutForm.COSTO_DESPACHO_FIJO()
                 if modalidad_actual == DatosEntregaCheckoutForm.MODALIDAD_DESPACHO
                 else 0
             )

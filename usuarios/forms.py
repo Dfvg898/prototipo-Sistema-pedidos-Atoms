@@ -202,7 +202,7 @@ class DatosEntregaCheckoutForm(forms.Form):
     @classmethod
     def costo_despacho_actual(cls):
         hora = timezone.localtime(timezone.now()).time()
-        if hora.hour >= 22:
+        if hora.hour >= 22 or hora.hour < 2:
             return cls.COSTO_DESPACHO_TARDIO
         return cls.COSTO_DESPACHO_FIJO
     def clean_nombre_cliente(self):
@@ -236,22 +236,47 @@ class DatosEntregaCheckoutForm(forms.Form):
         if modalidad == self.MODALIDAD_DESPACHO:
             if not direccion:
                 self.add_error(
-                    "direccion", "La dirección de entrega es obligatoria cuando eliges despacho a domicilio.",)
+                    "direccion",
+                    "La dirección de entrega es obligatoria "
+                    "cuando eliges despacho a domicilio.",
+                )
             elif not horario_bloqueado:
                 try:
                     resultado = validar_direccion_google(direccion)
                 except (ValueError, RuntimeError) as error:
                     self.add_error("direccion", str(error))
                 else:
-                    if not resultado["valida"]:
-                        self.add_error("direccion", "La dirección  no pudo validarse. Ingresa calle, número y ciudad.")
+                    ciudad_configurada = getattr(
+                        settings,
+                        "DESPACHO_CIUDAD",
+                        "Arica",
+                    ).strip()
+
+                    direccion_valida = (
+                        resultado.get("valida", False)
+                        and resultado.get("pais", "").upper() == "CL"
+                    )
+
+                    if not direccion_valida:
+                        self.add_error(
+                            "direccion",
+                            "Google Maps no pudo confirmar una dirección "
+                            "precisa. Revisa la calle y el número.",
+                        )
+                    elif (
+                        resultado.get("ciudad", "").casefold()
+                        != ciudad_configurada.casefold()
+                    ):
+                        self.add_error(
+                            "direccion",
+                            f"La dirección debe encontrarse en "
+                            f"{ciudad_configurada}.",
+                        )
                     else:
-                        direccion_normalizada = (resultado["direccion"] or direccion).strip()
-                        ciudad = getattr(settings, "DESPACHO_CIUDAD", "Arica")
-                        if ciudad and ciudad.lower() not in direccion_normalizada.lower():
-                            self.add_error("direccion", f"La dirección debe encontrarse en {ciudad}.")
-                        else:
-                            cleaned_data["direccion"] = direccion_normalizada    
+                        cleaned_data["direccion"] = (
+                            resultado.get("direccion") or direccion
+                        ).strip()
+
             cleaned_data["referencia"] = referencia
             cleaned_data["costo_despacho"] = self.costo_despacho_actual()
         else:
@@ -261,8 +286,13 @@ class DatosEntregaCheckoutForm(forms.Form):
 
         for field_name in self.errors:
             if field_name in self.fields:
-                clases = self.fields[field_name].widget.attrs.get("class", "form-control")
+                clases = self.fields[field_name].widget.attrs.get(
+                    "class",
+                    "form-control",
+                )
                 if "is-invalid" not in clases:
-                    self.fields[field_name].widget.attrs["class"] = f"{clases} is-invalid"
+                    self.fields[field_name].widget.attrs["class"] = (
+                        f"{clases} is-invalid"
+                    )
 
         return cleaned_data

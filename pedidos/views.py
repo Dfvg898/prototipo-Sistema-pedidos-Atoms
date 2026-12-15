@@ -11,6 +11,7 @@ from catalogo.models import Producto, OpcionPersonalizacion
 from django.db import transaction
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.core.exceptions import ValidationError
+from usuarios.forms import DatosEntregaCheckoutForm
 # Create your views here.
 
 #Listar Pedidos
@@ -57,7 +58,7 @@ def cambiar_estado(request, pedido_id):
         return redirect("ver_pedidos")
     #se comprueba que exista
     if nuevo_estado == 'CANC':
-        if pedido.estado in ("ENTR", "ECAM"):
+        if pedido.estado in ("ENTR", "ECAM", "CANC"):
             messages.error(request, "Un pedido en camino o entregado no puede cancelarse.")
             return redirect('ver_pedidos')
         motivo = request.POST.get('motivo_cancelacion', '').strip()
@@ -83,7 +84,7 @@ def cambiar_estado(request, pedido_id):
             pago.devuelto_por = request.user
             pago.save(update_fields=['estado', 'fecha_devolucion', 'devuelto_por'])
 
-        if pago and pago.estado == 'VERY':
+        if pago and pago.estado == 'VERI':
             pago.estado = 'RECH'
             pago.save(update_fields=['estado'])
 
@@ -115,7 +116,13 @@ def cambiar_estado(request, pedido_id):
         if pedido.modalidad_entrega != 'DESP':
             messages.error(request, "Solo los pedidos de despacho pueden pasar a En camino.")
             return redirect('ver_pedidos')
-    if nuevo_estado in ('ECAM', 'ENTR'):
+        if pedido.repartidor_id is None:
+            messages.error(request, "Asigna un repartidor antes de poner el pedido En camino.")
+            return redirect('ver_pedidos')
+        if not pedido.repartidor.activo:
+             messages.error(request,'El repartidor asignado está inactivo. Asigna otro repartidor.')
+        return redirect('ver_pedidos')
+    if nuevo_estado in ('PREP','ECAM', 'ENTR'):
         try:
             pago = pedido.pago
         except Pago.DoesNotExist:
@@ -156,7 +163,7 @@ def historial_pedidos(request):
         pedidos = pedidos.filter(Q(folio__icontains=busqueda) | Q(cliente__nombre__icontains=busqueda))
 
     #resumen de ventas: no se cuentan los pedidos cancelados
-    pedidos_validos = pedidos.exclude(estado='CANC')
+    pedidos_validos = pedidos.filter(pago__estado="PAGA").exclude(estado="canc")
     total_ventas = pedidos_validos.aggregate(total=Sum('total'))['total'] or 0
 
     #productos mas vendidos (los 5 con mas unidades)
@@ -629,7 +636,7 @@ def crear_pedido(request):
                     pedido=pedido,
                     producto=producto,
                     nombre_producto=producto.nombre,
-                    precio_unitario=precio,
+                    precio_unitario=precio_actual,
                     cantidad=cantidad,
                     personalizacion=personalizacion,
                 )
@@ -734,3 +741,45 @@ def eliminar_item(request, item_id):
         _guardar_carrito(request, carrito)
         messages.info(request, f"Se quitó '{eliminado['nombre_producto']}' del carrito.")
     return _volver(request)
+
+
+@rol_requerido(Usuario.Rol.DUENO, Usuario.Rol.CAJERO)
+@require_POST
+@transaction.atomic
+def registrar_devolucion(request, pago_id):
+    pago = get_object_or_404(
+        Pago.objects.select_for_update().select_related('pedido'),
+        pk=pago_id,
+    )
+
+    if pago.pedido.estado != 'CANC' or pago.estado != 'PAGA':
+        messages.error(
+            request,
+            'Solo se puede registrar la devolución de un pedido cancelado y pagado.',
+        )
+        return redirect('historial_pedidos')
+
+    pago.estado = 'DEVU'
+    pago.fecha_devolucion = timezone.now()
+    pago.devuelto_por = request.user
+    pago.save(
+        update_fields=[
+            'estado',
+            'fecha_devolucion',
+            'devuelto_por',
+        ]
+    )
+
+    BitacoraEvento.objects.create(
+        usuario=request.user,
+        id_pedido=pago.pedido_id,
+        tipo=BitacoraEvento.TipoEvento.CONFIRMACION_PAGO,
+        descripcion=(
+            f'Devolución registrada para el pedido '
+            f'{pago.pedido.folio} por {request.user.nombre}.'
+        ),
+        ip_origen=obtener_ip_cliente(request),
+    )
+
+    messages.success(request, 'La devolución quedó registrada.')
+    return redirect('historial_pedidos')

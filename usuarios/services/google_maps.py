@@ -21,30 +21,52 @@ def validar_direccion_google(direccion):
         }
     }
 
-    contenido = json.dumps(datos).encode("utf-8")
-    solicitud = urllib.request.Request(url, data=contenido, headers={"Content-Type": "application/json"},
-                                       method="POST")
+    solicitud = urllib.request.Request(
+        url,
+        data=json.dumps(datos).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
 
     try:
         with urllib.request.urlopen(solicitud, timeout=15) as respuesta:
-            resultado = json.loads(respuesta.read().decode("utf-8")).get("result", {})
+            respuesta_json = json.loads(
+                respuesta.read().decode("utf-8"))
 
-            informacion = resultado
-            veredicto = resultado.get("verdict", {})
-            geocode = resultado.get("geocode", {})
-            ubicacion = geocode.get("location", {})
-            direccion_valida = veredicto.get("addressComplete", False)
+        resultado = respuesta_json.get("result", {})
+        veredicto = resultado.get("verdict", {})
+        direccion_validada = resultado.get("address", {})
+        direccion_postal = direccion_validada.get("postalAddress", {})
+        geocode = resultado.get("geocode", {})
+        ubicacion = geocode.get("location", {})
+        granularidad = veredicto.get("validationGranularity", "")
+        direccion_precisa = granularidad in {
+            "PREMISE",
+            "SUB_PREMISE"}
 
         return {
-            "valida": direccion_valida,
-            "direccion": informacion.get("address", {}).get("formattedAddress", ""),
+            "valida": (
+                veredicto.get("addressComplete", False)
+                and direccion_precisa),
+            "direccion": direccion_validada.get(
+                "formattedAddress",
+                ""),
+            "ciudad": direccion_postal.get("locality", "").strip(),
+            "pais": direccion_postal.get("regionCode", "").strip(),
             "latitud": ubicacion.get("latitude"),
             "longitud": ubicacion.get("longitude"),
-            "nivel_validacion": veredicto.get("validationGranularity", "")
-        }
+            "nivel_validacion": granularidad}
     except urllib.error.HTTPError as error:
         detalle = error.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"Google rechazó la solicitud ({error.code}). {detalle}") from error
+        raise RuntimeError(
+            f"Google rechazó la solicitud ({error.code}). {detalle}"
+        ) from error
     except urllib.error.URLError as error:
-        raise RuntimeError("No fue posible conectar con Google Maps") from error
+        raise RuntimeError(
+            "No fue posible conectar con Google Maps."
+        ) from error
+    except json.JSONDecodeError as error:
+        raise RuntimeError(
+            "Google Maps devolvió una respuesta que no se pudo leer."
+        ) from error
 
